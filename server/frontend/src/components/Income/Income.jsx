@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { useToast } from '../Toast/ToastContext';
+import { useCurrency } from '../../CurrencyContext';
 import { apiFetch } from "../../utils/csrf";
 import ExportButton from "../ExportButton/ExportButton";
 import { EXPORT_CONFIGS } from "../../utils/export";
@@ -41,6 +42,7 @@ const Income = () => {
 
     const monthsRefs = useRef({}); 
     const toast = useToast();
+    const { formatMoney } = useCurrency();
     
     const income_url = "/djangoapp/incomes";
 
@@ -327,30 +329,30 @@ const Income = () => {
             <div className="income-summary">
                 <div className="inc-summary-card total-income">
                     <span className="label">Total Income</span>
-                    <span className="value">${formatCurrency(summary.total_income)}</span>
+                    <span className="value">{formatMoney(summary.total_income)}</span>
                 </div>
                 <div className="inc-summary-card this-month">
                     <span className="label">This Month Income</span>
-                    <span className="value">${formatCurrency(summary.this_month?.income)}</span>
+                    <span className="value">{formatMoney(summary.this_month?.income)}</span>
                 </div>
                 <div className="inc-summary-card spent">
                     <span className="label">Total Spent</span>
-                    <span className="value">${formatCurrency(summary.total_spent)}</span>
+                    <span className="value">{formatMoney(summary.total_spent)}</span>
                     <div className="inc-breakdown">
                         <span className="inc-breakdown-item">
                             <span className="inc-breakdown-dot transactions"></span>
-                            Transactions: ${formatCurrency(summary.transaction_spent)}
+                            Transactions: {formatMoney(summary.transaction_spent)}
                         </span>
                         <span className="inc-breakdown-item">
                             <span className="inc-breakdown-dot subscriptions"></span>
-                            Subscriptions: ${formatCurrency(summary.subscription_spent)}
+                            Subscriptions: {formatMoney(summary.subscription_spent)}
                         </span>
                     </div>
                 </div>
                 <div className="inc-summary-card remaining">
                     <span className="label">Remaining</span>
                     <span className={`value ${summary.is_negative ? 'negative' : ''}`}>
-                        ${formatCurrency(summary.remaining)}
+                        {formatMoney(summary.remaining)}
                     </span>
                     <span className="inc-percent">
                         {Number(summary.percent_remaining || 0).toFixed(1)}% of income
@@ -365,25 +367,25 @@ const Income = () => {
                     <div className="mini-card">
                         <span className="mini-label">Income</span>
                         <span className="mini-value positive">
-                            ${formatCurrency(summary.this_month?.income)}
+                            {formatMoney(summary.this_month?.income)}
                         </span>
                     </div>
                     <div className="mini-card">
                         <span className="mini-label">Transactions</span>
                         <span className="mini-value negative">
-                            ${formatCurrency(summary.this_month?.transaction_spent)}
+                            {formatMoney(summary.this_month?.transaction_spent)}
                         </span>
                     </div>
                     <div className="mini-card">
                         <span className="mini-label">Subscriptions</span>
                         <span className="mini-value negative">
-                            ${formatCurrency(summary.this_month?.subscription_spent)}
+                            {formatMoney(summary.this_month?.subscription_spent)}
                         </span>
                     </div>
                     <div className="mini-card">
                         <span className="mini-label">Remaining</span>
                         <span className={`mini-value ${summary.this_month?.is_negative ? 'negative' : 'positive'}`}>
-                            ${formatCurrency(summary.this_month?.remaining)}
+                            {formatMoney(summary.this_month?.remaining)}
                         </span>
                     </div>
                 </div>
@@ -436,7 +438,7 @@ const Income = () => {
                                 <div className="breakdown-bar-header">
                                     <span className="breakdown-bar-label">Transactions</span>
                                     <span className="breakdown-bar-value">
-                                        ${formatCurrency(summary.transaction_spent)}
+                                        {formatMoney(summary.transaction_spent)}
                                     </span>
                                 </div>
                                 <div className="breakdown-bar">
@@ -454,7 +456,7 @@ const Income = () => {
                                 <div className="breakdown-bar-header">
                                     <span className="breakdown-bar-label">Subscriptions</span>
                                     <span className="breakdown-bar-value">
-                                        ${formatCurrency(summary.subscription_spent)}
+                                        {formatMoney(summary.subscription_spent)}
                                     </span>
                                 </div>
                                 <div className="breakdown-bar">
@@ -480,7 +482,7 @@ const Income = () => {
                                     <li key={item.source} className="source-item">
                                         <span className="source-name">{item.source}</span>
                                         <span className="source-amount">
-                                            ${formatCurrency(item.total)}
+                                            {formatMoney(item.total)}
                                         </span>
                                     </li>
                                 ))}
@@ -620,7 +622,7 @@ const Income = () => {
                                                 <span className="source-badge">{inc.source}</span>
                                             </td>
                                             <td className="amount-col">
-                                                ${formatCurrency(inc.amount)}
+                                                {formatMoney(inc.amount)}
                                             </td>
                                             <td className="date-col">{inc.date_received}</td>
                                             <td className="period-col">
@@ -653,7 +655,7 @@ const Income = () => {
                                             Total ({filteredIncome.length} records)
                                         </td>
                                         <td className="total-amount">
-                                            ${formatCurrency(filteredTotal)}
+                                            {formatMoney(filteredTotal)}
                                         </td>
                                         <td colSpan="3"></td>
                                     </tr>

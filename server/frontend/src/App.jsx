@@ -1,5 +1,6 @@
 import { useState, lazy, Suspense } from 'react';
 import AuthProvider from './AuthProvider';
+import { CurrencyProvider } from './CurrencyContext';
 import { ToastProvider } from './components/Toast/ToastContext';
 import { Routes, Route, Outlet } from 'react-router-dom';
 import Sidebar from './components/Sidebar/Sidebar';
@@ -58,6 +59,7 @@ function App() {
     return (
         <ErrorBoundary>
             <AuthProvider>
+                <CurrencyProvider>
                 <ToastProvider>
                     
                         <Suspense fallback={<LoadingScreen />}>
@@ -145,6 +147,7 @@ function App() {
                         </Suspense>
                     
                 </ToastProvider>
+                </CurrencyProvider>
             </AuthProvider>
         </ErrorBoundary>
     );

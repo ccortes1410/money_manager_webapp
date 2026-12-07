@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import { Doughnut } from "react-chartjs-2";
 import { Link } from "react-router-dom";
+import { useCurrency } from "../../../CurrencyContext";
 
 const BudgetsCard = ({ budgets = {} }) => {
+    const { formatMoney } = useCurrency();
     const {
         total_budgeted = 0,
         total_spent = 0,
@@ -60,12 +62,12 @@ const BudgetsCard = ({ budgets = {} }) => {
                         const percent = total_budgeted > 0
                             ? ((value / total_budgeted) * 100).toFixed(1)
                             : 0;
-                        return `$${value.toFixed(0)} (${percent}%)`;
+                        return `${formatMoney(value, { decimals: 0 })} (${percent}%)`;
                     },
                 },
             },
         },
-    }), [total_budgeted]);
+    }), [total_budgeted, formatMoney]);
 
     const centerTextPlugin = useMemo (() => ({
         id: "centerTextBudget",
@@ -137,14 +139,14 @@ const BudgetsCard = ({ budgets = {} }) => {
                         <div className="legend-text">
                             <span className="legend-label">{isOverBudget ? 'Over': 'Remaining'}</span>
                             <span className={`legend-value ${isOverBudget ? 'over' : 'under'}`}>
-                                ${Math.abs(remaining).toFixed(0)}
+                                {formatMoney(Math.abs(remaining), { decimals: 0 })}
                             </span>
                         </div>
                     </div>
                     <div className="legend-item total">
                         <div className="legend-text">
                             <span className="legend-label">Budget</span>
-                            <span className="legend-value">${total_budgeted.toFixed(0)}</span>
+                            <span className="legend-value">{formatMoney(total_budgeted, { decimals: 0 })}</span>
                         </div>
                     </div>
                 </div>

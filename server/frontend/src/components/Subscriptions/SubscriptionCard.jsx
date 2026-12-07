@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CategoryBadge } from '../../utils/categories';
+import { useCurrency } from '../../CurrencyContext';
 import "./SubscriptionCard.css";
 
 const SubscriptionCard = ({
@@ -10,6 +11,7 @@ const SubscriptionCard = ({
     onTogglePayment,
 }) => {
     const [ showPayments, setShowPayments ] = useState(false);
+    const { formatMoney } = useCurrency();
 
     const getStatusColor = (status) => {
         switch (status) {
@@ -53,7 +55,7 @@ const SubscriptionCard = ({
                     </span>
                 </div>
                 <div className="card-amount">
-                    <span className="amount">${parseFloat(subscription.amount || 0).toFixed(2)}</span>
+                    <span className="amount">{formatMoney(subscription.amount)}</span>
                     <span className="cycle">{getBillingLabel(subscription.billing_cycle)}</span>
                 </div>
             </div>
@@ -128,7 +130,7 @@ const SubscriptionCard = ({
                                         {payment.due_date || payment.paid_date || payment.date}
                                     </span>
                                     <span className="payment-amount">
-                                        ${parseFloat(payment.amount || 0).toFixed(2)}
+                                        {formatMoney(payment.amount)}
                                     </span>
                                     <button
                                         className={`payment-status ${payment.is_paid ? "paid" : "unpaid"}`}
@@ -142,7 +144,7 @@ const SubscriptionCard = ({
                         )}
                         <div className="payment-total">
                             <span>Total paid:</span>
-                            <strong>${parseFloat(subscription.total_paid || 0).toFixed(2)}</strong>
+                            <strong>{formatMoney(subscription.total_paid)}</strong>
                         </div>
                     </div>
                 )}

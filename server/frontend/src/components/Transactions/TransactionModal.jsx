@@ -4,6 +4,7 @@ import './Transactions.css';
 
 const TransactionModal = ({
     transaction,
+    initialValues = null,
     categories = [],
     budgetedCategories = [],
     onClose,
@@ -38,20 +39,21 @@ const TransactionModal = ({
     );
 
     useEffect(() => {
-        if (transaction) {
-            const cat = transaction.category || '';
+        const seed = transaction || initialValues;
+        if (seed) {
+            const cat = seed.category || '';
             setFormData({
-                amount: transaction.amount || '',
-                description: transaction.description || '',
+                amount: seed.amount || '',
+                description: seed.description || '',
                 category: cat,
-                date: transaction.date || getToday(),
+                date: transaction ? seed.date || getToday() : seed.date || getToday(),
             });
             const inPresets = categoryOptions.some(
                 (opt) => opt.name.toLowerCase() === cat.trim().toLowerCase()
             );
             setShowCustomCategory(Boolean(cat && !inPresets));
         }
-    }, [transaction, categoryOptions]);
+    }, [transaction, initialValues, categoryOptions]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;

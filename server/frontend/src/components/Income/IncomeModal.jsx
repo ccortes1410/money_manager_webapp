@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { useCurrency } from '../../CurrencyContext';
 import './Income.css';
 
 const IncomeModal = ({ income, sources, onClose, onSave }) => {
+    const { currency } = useCurrency();
     const getToday = () => new Date().toISOString().split('T')[0];
 
     const [ formData, setFormData ] = useState({
@@ -158,7 +160,7 @@ const IncomeModal = ({ income, sources, onClose, onSave }) => {
                     <div className="income-form-group">
                         <label htmlFor="amount">Amount *</label>
                         <div className="input-with-prefix">
-                            <span className="input-prefix">$</span>
+                            <span className="input-prefix">{currency.symbol}</span>
                             <input
                                 type="number"
                                 id="amount"

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useCurrency } from '../../../CurrencyContext';
 import { CategoryBadge } from '../../../utils/categories';
 
 const getDueLabel = (daysUntil) => {
@@ -9,6 +10,7 @@ const getDueLabel = (daysUntil) => {
 };
 
 const RecentActivityCard = ({ activity = {} }) => {
+    const { formatMoney } = useCurrency();
     const recentTransactions = activity?.recent_transactions || [];
     const upcomingRenewals = activity?.upcoming_renewals || [];
 
@@ -43,7 +45,7 @@ const RecentActivityCard = ({ activity = {} }) => {
                                     </div>
                                 </div>
                                 <span className="activity-amount expense">
-                                    -${Number(tx.amount || 0).toFixed(2)}
+                                    -{formatMoney(tx.amount)}
                                 </span>
                             </li>
                         ))}
@@ -89,7 +91,7 @@ const RecentActivityCard = ({ activity = {} }) => {
                                         </div>
                                     </div>
                                     <span className="activity-amount">
-                                        ${Number(sub.amount || 0).toFixed(2)}
+                                        {formatMoney(sub.amount)}
                                     </span>
                                 </li>
                             );

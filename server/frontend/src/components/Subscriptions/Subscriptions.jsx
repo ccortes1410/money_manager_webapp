@@ -3,6 +3,7 @@ import { apiFetch } from '../../utils/csrf';
 import ExportButton from '../ExportButton/ExportButton';
 import { EXPORT_CONFIGS } from '../../utils/export';
 import { useToast } from '../Toast/ToastContext';
+import { useCurrency } from '../../CurrencyContext';
 import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import { SkeletonCards } from '../Skeleton/Skeleton';
 import SubscriptionCard from './SubscriptionCard';
@@ -19,6 +20,7 @@ const Subscriptions = () => {
     const [ deleteConfirmId, setDeleteConfirmId ] = useState(null);
 
     const toast = useToast();
+    const { formatMoney } = useCurrency();
     const subscription_url = "/djangoapp/subscriptions";
 
     const fetchSubscriptions = useCallback(async () => {
@@ -237,11 +239,11 @@ const Subscriptions = () => {
             <div className="subscriptions-summary">
                 <div className="sub-summary-card active">
                     <span className="label">Active Monthly</span>
-                    <span className="value">${totals.active.toFixed(2)}</span>
+                    <span className="value">{formatMoney(totals.active)}</span>
                 </div>
                 <div className="sub-summary-card paused">
                     <span className="label">Paused Monthly</span>
-                    <span className="value">${totals.paused.toFixed(2)}</span>
+                    <span className="value">{formatMoney(totals.paused)}</span>
                 </div>
                 <div className="sub-summary-card cancelled">
                     <span className="label">Cancelled</span>

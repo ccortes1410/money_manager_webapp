@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../AuthContext';
+import { CURRENCIES, useCurrency } from '../../CurrencyContext';
 import { useToast } from '../Toast/ToastContext';
 import { apiFetch } from '../../utils/csrf';
 import './Settings.css';
 
 const Settings = () => {
     const { user, setUser } = useContext(AuthContext);
+    const { currencyCode, setCurrencyCode, formatMoney } = useCurrency();
     const toast = useToast();
     const navigate = useNavigate();
 
@@ -263,6 +265,53 @@ const Settings = () => {
                                 </button>
                             </div>
                         </form>
+                    </section>
+
+                    {/* Display & Currency Preferences Card */}
+                    <section className="settings-card">
+                        <div className="settings-card-header">
+                            <div className="settings-section-icon">💱</div>
+                            <div>
+                                <h2>Currency &amp; Display</h2>
+                                <p className="settings-meta">
+                                    Choose how amounts and thousand/decimal separators are formatted across the app
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="settings-form">
+                            <div className="settings-form-row">
+                                <div className="settings-field">
+                                    <label htmlFor="settings-currency">Preferred Currency</label>
+                                    <select
+                                        id="settings-currency"
+                                        className="settings-select"
+                                        value={currencyCode}
+                                        onChange={(e) => {
+                                            setCurrencyCode(e.target.value);
+                                            toast.success(`Currency display updated to ${e.target.value}`);
+                                        }}
+                                    >
+                                        {CURRENCIES.map((c) => (
+                                            <option key={c.code} value={c.code}>
+                                                {c.code} — {c.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <span className="settings-hint">
+                                        Updates symbols and number formatting instantly (does not convert stored numeric values).
+                                    </span>
+                                </div>
+
+                                <div className="settings-field">
+                                    <label>Live Format Preview</label>
+                                    <div className="settings-currency-preview">
+                                        <span className="preview-sample">{formatMoney(1284.5)}</span>
+                                        <span className="preview-tag">Sample expense</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </section>
 
                     {/* Change Password Card */}

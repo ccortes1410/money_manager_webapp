@@ -1,7 +1,9 @@
 
 import { Link } from "react-router-dom";
+import { useCurrency } from "../../../CurrencyContext";
 
 const IncomeCard = ({ income = {}, period }) => {
+    const { formatMoney } = useCurrency();
     const {
         total_income = 0,
         total_spent = 0,
@@ -51,7 +53,7 @@ const IncomeCard = ({ income = {}, period }) => {
                 {/* Top label - Remaining */}
                 <div className="dashboard-income-label top">
                     <span className={`amount ${isNegative ? 'negative' : 'positive'}`}>
-                        {isNegative ? '-' : ''}${Math.abs(remaining).toFixed(0)}
+                        {isNegative ? '-' : ''}{formatMoney(Math.abs(remaining), { decimals: 0 })}
                     </span>
                     <span className="label">{isNegative ? 'Over Budget' : 'Remaining'}</span>
                 </div>
@@ -100,14 +102,14 @@ const IncomeCard = ({ income = {}, period }) => {
                         <span className="dashboard-stat-color income"></span>
                         <div className="dashboard-stat-text">
                             <span className="dashboard-stat-label">Income</span>
-                            <span className="dashboard-stat-value">${total_income.toFixed(0)}</span>
+                            <span className="dashboard-stat-value">{formatMoney(total_income, { decimals: 0 })}</span>
                         </div>
                     </div>
                     <div className="dashboard-income-stat">
                         <span className="dashboard-stat-color spent"></span>
                         <div className="dashboard-stat-text">
                             <span className="dashboard-stat-label">Spent</span>
-                            <span className="dashboard-stat-value">${total_spent.toFixed(0)}</span>
+                            <span className="dashboard-stat-value">{formatMoney(total_spent, { decimals: 0 })}</span>
                         </div>
                     </div>
                 </div>

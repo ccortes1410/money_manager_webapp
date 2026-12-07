@@ -103,6 +103,16 @@ urlpatterns = [
         view=transactions_views.transaction_delete,
         name='transaction_delete'
     ),
+    path(
+        route='transactions/bulk-create',
+        view=transactions_views.transaction_bulk_create,
+        name='transaction_bulk_create'
+    ),
+    path(
+        route='transactions/bulk-update-category',
+        view=transactions_views.transaction_bulk_update_category,
+        name='transaction_bulk_update_category'
+    ),
 
     # Budgets
     path(

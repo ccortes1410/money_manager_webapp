@@ -1,6 +1,7 @@
 import { Doughnut } from "react-chartjs-2";
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useCurrency } from "../../../CurrencyContext";
 
 const COLORS = [
     "rgba(75,192,192,1)",
@@ -16,6 +17,7 @@ const COLORS = [
 
 const CategorySpendingCard = ({ categories = {}, period }) => {
     const navigate = useNavigate();
+    const { formatMoney } = useCurrency();
 
     const categoryList = useMemo(
         () => (Array.isArray(categories?.categories) ? categories.categories : []),
@@ -87,13 +89,13 @@ const CategorySpendingCard = ({ categories = {}, period }) => {
                                 grandTotal > 0
                                     ? ((category.total / grandTotal) * 100).toFixed(1)
                                     : 0;
-                            return `$${category.total.toFixed(0)} (${percent}%) — click to filter`;
+                            return `${formatMoney(category.total, { decimals: 0 })} (${percent}%) — click to filter`;
                         },
                     },
                 },
             },
         }),
-        [categoryList, grandTotal, navigate]
+        [categoryList, grandTotal, navigate, formatMoney]
     );
 
     const centerTextPlugin = useMemo(
@@ -108,11 +110,11 @@ const CategorySpendingCard = ({ categories = {}, period }) => {
                 const centerY = meta.data[0].y;
 
                 ctx.save();
-                ctx.font = "bold 18px sans-serif";
+                ctx.font = "bold 16px sans-serif";
                 ctx.fillStyle = "#fff";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText(`$${grandTotal.toLocaleString()}`, centerX, centerY - 5);
+                ctx.fillText(formatMoney(grandTotal, { decimals: 0 }), centerX, centerY - 5);
 
                 ctx.font = "11px sans-serif";
                 ctx.fillStyle = "#888";
@@ -120,7 +122,7 @@ const CategorySpendingCard = ({ categories = {}, period }) => {
                 ctx.restore();
             },
         }),
-        [grandTotal]
+        [grandTotal, formatMoney]
     );
 
     if (!categoryList.length) {
@@ -186,7 +188,7 @@ const CategorySpendingCard = ({ categories = {}, period }) => {
                                 <div className="legend-text">
                                     <span className="legend-label">{cat.category}</span>
                                     <span className="legend-value">
-                                        ${cat.total.toFixed(0)} · {percent}%
+                                        {formatMoney(cat.total, { decimals: 0 })} · {percent}%
                                     </span>
                                 </div>
                             </div>
@@ -203,7 +205,7 @@ const CategorySpendingCard = ({ categories = {}, period }) => {
                                 <span className="legend-label">
                                     Other ({otherCategories.length})
                                 </span>
-                                <span className="legend-value">${otherTotal.toFixed(0)}</span>
+                                <span className="legend-value">{formatMoney(otherTotal, { decimals: 0 })}</span>
                             </div>
                         </div>
                     )}
@@ -214,13 +216,13 @@ const CategorySpendingCard = ({ categories = {}, period }) => {
                             <div className="summary-row">
                                 <span className="summary-label">Transactions</span>
                                 <span className="summary-value">
-                                    ${transactionTotal.toFixed(0)}
+                                    {formatMoney(transactionTotal, { decimals: 0 })}
                                 </span>
                             </div>
                             <div className="summary-row">
                                 <span className="summary-label">Subscriptions</span>
                                 <span className="summary-value">
-                                    ${subscriptionTotal.toFixed(0)}
+                                    {formatMoney(subscriptionTotal, { decimals: 0 })}
                                 </span>
                             </div>
                         </div>

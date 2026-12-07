@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useToast } from '../Toast/ToastContext';
+import { useCurrency } from '../../CurrencyContext';
 import { apiFetch } from '../../utils/csrf';
 import ExportButton from '../ExportButton/ExportButton';
 import { EXPORT_CONFIGS } from '../../utils/export';
@@ -24,6 +25,7 @@ const Budgets = () => {
 
     const budgets_url = '/djangoapp/budgets';
     const toast = useToast();
+    const { formatMoney } = useCurrency();
 
     const get_budgets = useCallback(async () => {
         try {
@@ -305,11 +307,11 @@ const Budgets = () => {
                 <div className="budgets-summary">
                     <div className="bd-summary-card total">
                         <span className="label">Total Budgeted</span>
-                        <span className="value">${totals.totalBudgeted.toFixed(2)}</span>
+                        <span className="value">{formatMoney(totals.totalBudgeted)}</span>
                     </div>
                     <div className="bd-summary-card spent">
                         <span className="label">Total Spent</span>
-                        <span className="value">${totals.totalSpent.toFixed(2)}</span>
+                        <span className="value">{formatMoney(totals.totalSpent)}</span>
                     </div>
                     <div className="bd-summary-card on-track">
                         <span className="label">On Track</span>

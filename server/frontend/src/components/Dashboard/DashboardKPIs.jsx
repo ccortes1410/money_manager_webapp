@@ -1,17 +1,11 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useCurrency } from '../../CurrencyContext';
 import { getCategoryMeta } from '../../utils/categories';
-
-const formatMoney = (val) => {
-    const num = Number(val || 0);
-    return num.toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    });
-};
 
 const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
     const navigate = useNavigate();
+    const { formatMoney } = useCurrency();
 
     const periodSpent = Number(kpis.period_spent ?? 0);
     const totalIncome = Number(income.total_income ?? 0);
@@ -40,7 +34,7 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
                             }`}
                             title={
                                 comparison.previous_spent !== null
-                                    ? `Prior period: $${formatMoney(comparison.previous_spent)}`
+                                    ? `Prior period: ${formatMoney(comparison.previous_spent)}`
                                     : ''
                             }
                         >
@@ -49,11 +43,11 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
                         </span>
                     )}
                 </div>
-                <div className="kpi-value">${formatMoney(periodSpent)}</div>
+                <div className="kpi-value">{formatMoney(periodSpent)}</div>
                 <div className="kpi-subtext">
                     {hasTrend
-                        ? `${compareLabel} • Avg $${formatMoney(dailyAvg)}/day`
-                        : `Avg $${formatMoney(dailyAvg)}/day`}
+                        ? `${compareLabel} • Avg ${formatMoney(dailyAvg)}/day`
+                        : `Avg ${formatMoney(dailyAvg)}/day`}
                 </div>
             </div>
 
@@ -64,10 +58,10 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
                     <span className={`kpi-dot ${netCashFlow >= 0 ? 'positive' : 'negative'}`} />
                 </div>
                 <div className={`kpi-value ${netCashFlow >= 0 ? 'positive' : 'negative'}`}>
-                    {netCashFlow >= 0 ? '+' : '-'}${formatMoney(Math.abs(netCashFlow))}
+                    {netCashFlow >= 0 ? '+' : '-'}{formatMoney(Math.abs(netCashFlow))}
                 </div>
                 <div className="kpi-subtext">
-                    Income ${formatMoney(totalIncome)} − Spent ${formatMoney(periodSpent)}
+                    Income {formatMoney(totalIncome)} − Spent {formatMoney(periodSpent)}
                 </div>
             </div>
 
@@ -138,7 +132,7 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
                             <span>{topCategory.category}</span>
                         </div>
                         <div className="kpi-subtext">
-                            ${formatMoney(topCategory.total)} ({topCategory.percentage}% of spend)
+                            {formatMoney(topCategory.total)} ({topCategory.percentage}% of spend)
                         </div>
                     </>
                 ) : (

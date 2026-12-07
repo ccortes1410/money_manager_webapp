@@ -573,6 +573,194 @@
     margin-top: 0.35rem;
 }
 
+/* ==================== PHASE 3: POWER-USER CONTROLS ==================== */
+.transactions-import-btn {
+    background: #232329;
+    color: #e4e4e7;
+    border: 1px solid #383842;
+    border-radius: 8px;
+    padding: 0.6rem 1rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.transactions-import-btn:hover {
+    background: #2e2e36;
+    border-color: #22c55e;
+    color: #fff;
+}
+
+.tx-date-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.tx-date-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.tx-date-pill {
+    background: #1b1b1f;
+    border: 1px solid #2e2e36;
+    color: #a1a1aa;
+    border-radius: 999px;
+    padding: 0.38rem 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.tx-date-pill:hover {
+    color: #fff;
+    border-color: #4b5563;
+}
+
+.tx-date-pill.active {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: #22c55e;
+    color: #4ade80;
+}
+
+.tx-custom-date-inputs {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.tx-custom-date-inputs input {
+    background: #1e1e23;
+    border: 1px solid #35353e;
+    border-radius: 8px;
+    padding: 0.38rem 0.65rem;
+    color: #fff;
+    font-size: 0.82rem;
+}
+
+.tx-date-sep {
+    color: #888;
+}
+
+.tx-bulk-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.tx-bulk-cat-select {
+    background: #222228;
+    border: 1px solid #3b82f6;
+    color: #e4e4e7;
+    border-radius: 8px;
+    padding: 0.48rem 0.75rem;
+    font-size: 0.83rem;
+}
+
+.tx-bulk-apply-btn {
+    background: #3b82f6;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 0.5rem 0.85rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tx-bulk-apply-btn:hover:not(:disabled) {
+    background: #2563eb;
+}
+
+.tx-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.duplicate-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: #a1a1aa;
+    border-radius: 6px;
+    padding: 0.25rem 0.45rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.duplicate-btn:hover {
+    background: rgba(59, 130, 246, 0.14);
+    border-color: rgba(59, 130, 246, 0.35);
+    color: #93c5fd;
+}
+
+.tx-pagination-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-top: 1px solid #26262c;
+    background: #17171b;
+    font-size: 0.82rem;
+    color: #a1a1aa;
+}
+
+.tx-page-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.tx-page-size select {
+    background: #232329;
+    border: 1px solid #35353e;
+    color: #fff;
+    border-radius: 6px;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+}
+
+.tx-page-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.tx-page-controls button {
+    background: #232329;
+    border: 1px solid #35353e;
+    color: #e4e4e7;
+    border-radius: 6px;
+    padding: 0.32rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tx-page-controls button:hover:not(:disabled) {
+    border-color: #22c55e;
+    color: #fff;
+}
+
+.tx-page-controls button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 /* Responsive Table */
 @media (max-width: 768px) {
     .transactions-page {

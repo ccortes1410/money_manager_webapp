@@ -1,8 +1,10 @@
 import { Bar } from "react-chartjs-2";
 import { Link } from "react-router-dom";
+import { useCurrency } from "../../../CurrencyContext";
 import './TransactionsCard.css'
 
 const TransactionsCard = ({ transactions, period }) => {
+    const { currency, formatMoney } = useCurrency();
     if (!transactions.length) {
         return (
             <div className="card-inner">
@@ -43,7 +45,7 @@ const TransactionsCard = ({ transactions, period }) => {
         },
         tooltip: {
             callbacks: {
-            label: (context) => `$${context.raw.toFixed(2)}`,
+            label: (context) => formatMoney(context.raw),
             },
         },
         },
@@ -64,7 +66,7 @@ const TransactionsCard = ({ transactions, period }) => {
             },
             ticks: {
             color: "#888",
-            callback: (value) => `$${value}`,
+            callback: (value) => `${currency.symbol}${value}`,
             },
         },
         },

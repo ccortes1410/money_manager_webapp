@@ -1,7 +1,9 @@
 
 import { getCategoryMeta } from '../../utils/categories';
+import { useCurrency } from '../../CurrencyContext';
 
 const BudgetCard = ({ budget, isSelected, onSelect, onEdit, onDelete, onToggleRecurring }) => {
+    const { formatMoney } = useCurrency();
     const parseAmount = (value) => {
         if (value === null || value === undefined) return 0;
         const parsed = parseFloat(value);
@@ -69,18 +71,18 @@ const BudgetCard = ({ budget, isSelected, onSelect, onEdit, onDelete, onToggleRe
                 <div className="budget-amounts">
                     <div className="amount-row">
                         <span className="label">Budget</span>
-                        <span className="value">${amount.toFixed(2)}</span>
+                        <span className="value">{formatMoney(amount)}</span>
                     </div>
                     <div className="amount-row">
                         <span className="label">Spent</span>
                         <span className={`value ${isOver ? "over" : ""}`}>
-                            ${spent.toFixed(2)}
+                            {formatMoney(spent)}
                         </span>
                     </div>
                     <div className="amount-row">
                         <span className="label">{isOver ? "Over by" : "Remaining"}</span>
                         <span className={`value ${isOver ? "over" : "remaining"}`}>
-                            ${Math.abs(remaining).toFixed(2)}
+                            {formatMoney(Math.abs(remaining))}
                         </span>
                     </div>
                 </div>
