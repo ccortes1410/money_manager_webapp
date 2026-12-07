@@ -3,6 +3,10 @@ import { useToast } from '../Toast/ToastContext';
 import { apiFetch } from '../../utils/csrf';
 import ExportButton from '../../components/ExportButton/ExportButton';
 import { EXPORT_CONFIGS } from '../../utils/export';
+import { CategoryBadge } from '../../utils/categories';
+import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import { SkeletonTable } from '../Skeleton/Skeleton';
+import { DATA_MUTATED_EVENT } from '../QuickAdd/QuickAddFAB';
 import TransactionModal from './TransactionModal';
 import "./Transactions.css";
 
@@ -15,6 +19,8 @@ const Transactions = () => {
     const [ searchQuery, setSearchQuery ] = useState("");
     const [ filter, setFilter ] = useState("all");
     const [ sortConfig, setSortConfig ] = useState({ key: 'date', direction: 'desc' });
+    const [ showDeleteConfirm, setShowDeleteConfirm ] = useState(false);
+    const [ budgetedCategories, setBudgetedCategories ] = useState([]);
 
     const toast = useToast();
 
@@ -84,7 +90,6 @@ const Transactions = () => {
 
     const handleDelete = async () => {
         if (selectedTransactions.length === 0) return;
-        if (!window.confirm(`Delete ${selectedTransactions.length} transaction(s)?`)) return;
         
         try {
             const res = await apiFetch(transaction_url+`/delete`, {
@@ -103,6 +108,8 @@ const Transactions = () => {
         } catch (error) {
             console.error("Error deleting transactions:", error);
             toast.error("Something went wrong");
+        } finally {
+            setShowDeleteConfirm(false);
         }
     }
 
@@ -208,6 +215,29 @@ const Transactions = () => {
 
     useEffect(() => {
         fetchTransactions();
+        apiFetch('/djangoapp/budgets', { method: 'GET' })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                if (d?.budgets) {
+                    setBudgetedCategories(
+                        d.budgets
+                            .filter((b) => b.is_active !== false)
+                            .map((b) => b.category)
+                            .filter(Boolean)
+                    );
+                }
+            })
+            .catch(() => {});
+    }, [fetchTransactions]);
+
+    useEffect(() => {
+        const handleMutated = (e) => {
+            if (!e.detail?.type || e.detail.type === 'transaction' || e.detail.type === 'budget') {
+                fetchTransactions();
+            }
+        };
+        window.addEventListener(DATA_MUTATED_EVENT, handleMutated);
+        return () => window.removeEventListener(DATA_MUTATED_EVENT, handleMutated);
     }, [fetchTransactions]);
 
     // Sort indicator component
@@ -324,7 +354,7 @@ const Transactions = () => {
                     {selectedTransactions.length > 0 && (
                         <button
                             className="delete-selected-btn"
-                            onClick={handleDelete}
+                            onClick={() => setShowDeleteConfirm(true)}
                         >
                             🗑️ Delete ({selectedTransactions.length})
                         </button>
@@ -335,12 +365,32 @@ const Transactions = () => {
             {/* Transactions Table */}
             <div className="transactions-table-container">
                 {loading ? (
-                    <div className="loading-state">Loading transactions...</div>
+                    <SkeletonTable rows={6} />
                 ) : filteredAndSortedTransactions.length === 0 ? (
-                    <div className="empty-state">
-                        {searchQuery || filter !== "all"
-                            ? "No transactions match your filters."
-                            : "No transactions yet. Add your first one!"}
+                    <div className="mm-empty-state-box">
+                        <span className="mm-empty-state-icon">💸</span>
+                        <p className="mm-empty-state-title">
+                            {searchQuery || filter !== "all"
+                                ? "No transactions match your filters"
+                                : "No transactions logged yet"}
+                        </p>
+                        <p className="mm-empty-state-sub">
+                            {searchQuery || filter !== "all"
+                                ? "Try clearing your search or choosing another category."
+                                : "Record your first expense to start tracking where your money goes."}
+                        </p>
+                        {!searchQuery && filter === "all" && (
+                            <button
+                                type="button"
+                                className="mm-empty-state-cta"
+                                onClick={() => {
+                                    setEditingTransaction(null);
+                                    setShowModal(true);
+                                }}
+                            >
+                                + Add First Transaction
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <table className="transactions-table">
@@ -400,7 +450,7 @@ const Transactions = () => {
                                     <td className="date-col">{tx.date}</td>
                                     <td className="description-col">{tx.description || '-'}</td>
                                     <td className="category-col">
-                                        <span className="category-badge">{tx.category}</span>
+                                        <CategoryBadge category={tx.category} />
                                     </td>
                                     <td className="amount-col">${parseFloat(tx.amount).toFixed(2)}</td>
                                     <td className="actions-col">
@@ -435,6 +485,7 @@ const Transactions = () => {
                 <TransactionModal
                     transaction={editingTransaction}
                     categories={categories}
+                    budgetedCategories={budgetedCategories}
                     onClose={() => {
                         setShowModal(false);
                         setEditingTransaction(null);
@@ -446,6 +497,17 @@ const Transactions = () => {
                             handleCreate(data);
                         }
                     }}
+                />
+            )}
+
+            {showDeleteConfirm && (
+                <ConfirmDialog
+                    title="Delete Transactions"
+                    message={`Are you sure you want to delete ${selectedTransactions.length} selected transaction(s)? This action cannot be undone.`}
+                    confirmText="Delete"
+                    onConfirm={handleDelete}
+                    onCancel={() => setShowDeleteConfirm(false)}
+                    danger
                 />
             )}
         </div>

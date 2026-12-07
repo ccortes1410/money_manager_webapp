@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import './Income.css';
 
 const IncomeModal = ({ income, sources, onClose, onSave }) => {
     const getToday = () => new Date().toISOString().split('T')[0];

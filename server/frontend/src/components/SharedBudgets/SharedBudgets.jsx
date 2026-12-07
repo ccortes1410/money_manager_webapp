@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../utils/csrf';
+import { useToast } from '../Toast/ToastContext';
+import { SkeletonCards } from '../Skeleton/Skeleton';
+import { CategoryBadge } from '../../utils/categories';
 import { getAvatarColor, getInitials } from '../../utils/formatters';
 import CreateSharedBudgetModal from './CreateSharedBudgetModal';
 import './SharedBudgets.css';
@@ -15,6 +18,7 @@ const SharedBudgets = () => {
     const [ activeTab, setActiveTab ] = useState('active');
 
     const navigate = useNavigate();
+    const toast = useToast();
     const baseUrl = "/djangoapp";
 
     const fetchBudgets = async () => {
@@ -47,11 +51,13 @@ const SharedBudgets = () => {
             if (res.ok) {
                 fetchBudgets();
                 setShowCreateModal(false);
+                toast.success("Shared budget created");
             } else {
-                alert(data.error || "Failed to create budget");
+                toast.error(data.error || "Failed to create budget");
             }
         } catch (error) {
             console.error("Error creating budget:", error);
+            toast.error("Something went wrong");
         }
     };
 
@@ -65,11 +71,13 @@ const SharedBudgets = () => {
 
             if (res.ok) {
                 fetchBudgets();
+                toast.success(action === 'accept' ? "Joined shared budget" : "Invitation declined");
             } else {
-                alert(data.error || "Failed to respond to invite");
+                toast.error(data.error || "Failed to respond to invite");
             }
         } catch (error) {
             console.error("Error responding to invite:", error);
+            toast.error("Something went wrong");
         }
     };
 
@@ -217,14 +225,14 @@ const SharedBudgets = () => {
             {/* Budget Cards */}
             <div className="sb-content">
                 {loading ? (
-                    <div className="sb-loading">Loading share budgets...</div>
+                    <SkeletonCards count={3} />
                 ) : (activeTab === "active" ? activeBudgets : inactiveBudgets).length === 0 ? (
                     <div className="sb-empty">
                         <span className="sb-empty-icon">🤝</span>
                         <h3>
                             {activeTab === "active"
                                 ? "No shared budgets yet"
-                                : "No archived bugdets"}
+                                : "No archived budgets"}
                         </h3>
                         <p>
                             {activeTab === "active"
@@ -253,9 +261,7 @@ const SharedBudgets = () => {
                                     <div className="sb-card-title-row">
                                         <h3>{budget.name}</h3>
                                         {budget.category && (
-                                            <span className="sb-category-badge">
-                                                {budget.category}
-                                            </span>
+                                            <CategoryBadge category={budget.category} />
                                         )}
                                     </div>
                                     <span className="sb-role-badge small">

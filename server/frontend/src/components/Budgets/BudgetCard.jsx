@@ -1,4 +1,6 @@
 
+import { getCategoryMeta } from '../../utils/categories';
+
 const BudgetCard = ({ budget, isSelected, onSelect, onEdit, onDelete, onToggleRecurring }) => {
     const parseAmount = (value) => {
         if (value === null || value === undefined) return 0;
@@ -19,13 +21,18 @@ const BudgetCard = ({ budget, isSelected, onSelect, onEdit, onDelete, onToggleRe
     const is_recurring = budget?.is_recurring || false;
     const is_active = budget?.is_active !== false;
 
+    const categoryMeta = getCategoryMeta(category);
+
     return (
         <div
             className={`budget-card ${isSelected ? "selected" : ""} ${isOver ? "over-budget" : "on-track"}`}
             onClick={onSelect}
         >
             <div className="budget-card-header">
-                <h3 className="budget-category">{category}</h3>
+                <h3 className="budget-category">
+                    <span aria-hidden="true" style={{ marginRight: '0.4rem' }}>{categoryMeta.icon}</span>
+                    {category}
+                </h3>
                 <div className="budget-actions">
                     <button
                         className={`recurring-btn ${is_recurring ? "active" : ""}`}

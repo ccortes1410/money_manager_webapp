@@ -3,6 +3,8 @@ import { apiFetch } from '../../utils/csrf';
 import ExportButton from '../ExportButton/ExportButton';
 import { EXPORT_CONFIGS } from '../../utils/export';
 import { useToast } from '../Toast/ToastContext';
+import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import { SkeletonCards } from '../Skeleton/Skeleton';
 import SubscriptionCard from './SubscriptionCard';
 import SubscriptionModal from './SubscriptionModal';
 import './Subscriptions.css';
@@ -14,6 +16,7 @@ const Subscriptions = () => {
     const [ showModal, setShowModal ] = useState(false);
     const [ editingSubscription, setEditingSubscription ] = useState(null);
     const [ filter, setFilter ] = useState("all");
+    const [ deleteConfirmId, setDeleteConfirmId ] = useState(null);
 
     const toast = useToast();
     const subscription_url = "/djangoapp/subscriptions";
@@ -103,8 +106,6 @@ const Subscriptions = () => {
     };
 
     const handleDelete = async (id) => {
-        if (!window.confirm("Delete this subscription?")) return;
-
         try {
             const response = await apiFetch(`${subscription_url}/${id}/delete`, {
                 method: "DELETE",
@@ -119,6 +120,8 @@ const Subscriptions = () => {
         } catch (error) {
             console.error("Error deleting subscription:", error);
             toast.error("Something went wrong");
+        } finally {
+            setDeleteConfirmId(null);
         }
     };
 
@@ -267,16 +270,36 @@ const Subscriptions = () => {
             {/*  Subscriptions list */}
             <div className="subscriptions-list">
                 {loading ? (
-                    <p className="loading-state">Loading subscriptions...</p>
+                    <SkeletonCards count={3} />
                 ) : filteredSubscriptions.length === 0 ? (
-                    <p className="empty-state">No subscriptions found.</p>
+                    <div className="mm-empty-state-box">
+                        <span className="mm-empty-state-icon">🔁</span>
+                        <p className="mm-empty-state-title">No subscriptions found</p>
+                        <p className="mm-empty-state-sub">
+                            {filter === "all"
+                                ? "Track recurring bills like streaming, gym, or cloud plans in one place."
+                                : `You have no ${filter} subscriptions right now.`}
+                        </p>
+                        {filter === "all" && (
+                            <button
+                                type="button"
+                                className="mm-empty-state-cta"
+                                onClick={() => {
+                                    setEditingSubscription(null);
+                                    setShowModal(true);
+                                }}
+                            >
+                                + Add First Subscription
+                            </button>
+                        )}
+                    </div>
                 ) : (
                     filteredSubscriptions.map((subscription) => (
                         <SubscriptionCard
                             key={subscription.id}
                             subscription={subscription}
                             onEdit={() => handleEdit(subscription)}
-                            onDelete={() => handleDelete(subscription.id)}
+                            onDelete={() => setDeleteConfirmId(subscription.id)}
                             onStatusChange={(status) =>
                                 handleStatusChange(subscription.id, status)
                             }
@@ -303,6 +326,17 @@ const Subscriptions = () => {
                             handleCreate(data);
                         }
                     }}
+                />
+            )}
+
+            {deleteConfirmId && (
+                <ConfirmDialog
+                    title="Delete Subscription"
+                    message="Are you sure you want to delete this subscription and its payment history?"
+                    confirmText="Delete"
+                    onConfirm={() => handleDelete(deleteConfirmId)}
+                    onCancel={() => setDeleteConfirmId(null)}
+                    danger
                 />
             )}
         </div>

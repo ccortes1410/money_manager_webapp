@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../utils/csrf';
+import { useToast } from '../Toast/ToastContext';
+import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import { SkeletonCards } from '../Skeleton/Skeleton';
 import FriendCard from './FriendCard';
 import FriendRequestCard from './FriendRequestCard';
 import AddFriendModal from './AddFriendModal';
@@ -13,7 +16,9 @@ const Friends = () => {
     const [ showAddModal, setShowAddModal ] = useState(false);
     const [ activeTab, setActiveTab ] = useState("friends");
     const [ searchQuery, setSearchQuery ] = useState("");
+    const [ confirmAction, setConfirmAction ] = useState(null);
 
+    const toast = useToast();
     const baseUrl = "/djangoapp";
 
     const fetchFriendData = async () => {
@@ -54,11 +59,13 @@ const Friends = () => {
 
             if (res.ok) {
                 fetchFriendData();
+                toast.success("Friend request accepted");
             } else {
-                alert(data.error || 'Failed to accept request');
+                toast.error(data.error || 'Failed to accept request');
             }
         } catch (error) {
             console.error("Error accepting request:", error);
+            toast.error("Something went wrong");
         }
     };
 
@@ -73,52 +80,70 @@ const Friends = () => {
 
             if (res.ok) {
                 fetchFriendData();
+                toast.info("Friend request declined");
             } else {
-                alert(data.error || "Failed to decline request");
+                toast.error(data.error || "Failed to decline request");
             }
         } catch (error) {
             console.error("Error declining request:", error);
+            toast.error("Something went wrong");
         }
     };
 
-    const handleCancelRequest = async (friendshipId) => {
-        if (!window.confirm("Cancel this friend request?")) return;
+    const handleCancelRequest = (friendshipId) => {
+        setConfirmAction({
+            title: "Cancel Friend Request",
+            message: "Are you sure you want to cancel this sent friend request?",
+            confirmText: "Cancel Request",
+            onConfirm: async () => {
+                setConfirmAction(null);
+                try {
+                    const res = await apiFetch(`${baseUrl}/friends/requests/${friendshipId}/cancel`, {
+                        method: 'DELETE',
+                    });
 
-        try {
-            const res = await apiFetch(`${baseUrl}/friends/requests/${friendshipId}/cancel`, {
-                method: 'DELETE',
-            });
+                    const data = await res.json();
 
-            const data = await res.json();
-
-            if (res.ok) {
-                fetchFriendData();
-            } else {
-                alert(data.error || "Failed to cancel request");
-            }
-        } catch (error) {
-            console.error("Error cancelling request:", error);
-        }
+                    if (res.ok) {
+                        fetchFriendData();
+                        toast.info("Friend request cancelled");
+                    } else {
+                        toast.error(data.error || "Failed to cancel request");
+                    }
+                } catch (error) {
+                    console.error("Error cancelling request:", error);
+                    toast.error("Something went wrong");
+                }
+            },
+        });
     };
 
-    const handleRemoveFriend = async (friendId, friendUsername) => {
-        if (!window.confirm(`Remove ${friendUsername} from your friends?`)) return;
+    const handleRemoveFriend = (friendId, friendUsername) => {
+        setConfirmAction({
+            title: "Remove Friend",
+            message: `Remove ${friendUsername} from your friends list?`,
+            confirmText: "Remove",
+            onConfirm: async () => {
+                setConfirmAction(null);
+                try {
+                    const res = await apiFetch(`${baseUrl}/friends/${friendId}/remove`, {
+                        method: 'DELETE',
+                    });
 
-        try {
-            const res = await apiFetch(`${baseUrl}/friends/${friendId}/remove`, {
-                method: 'DELETE',
-            });
+                    const data = await res.json();
 
-            const data = await res.json();
-
-            if (res.ok) {
-                fetchFriendData();
-            } else {
-                alert(data.error || "Failed to remove friend");
-            }
-        } catch (error) {
-            console.error("Error removing friend:", error);
-        }
+                    if (res.ok) {
+                        fetchFriendData();
+                        toast.info(`Removed ${friendUsername}`);
+                    } else {
+                        toast.error(data.error || "Failed to remove friend");
+                    }
+                } catch (error) {
+                    console.error("Error removing friend:", error);
+                    toast.error("Something went wrong");
+                }
+            },
+        });
     };
 
     const handleSendRequest = async (userId) => {
@@ -258,7 +283,7 @@ const Friends = () => {
 
                         {/* Friends Grid */}
                         {loading ? (
-                            <div className="loading-state">Loading friends...</div>
+                            <SkeletonCards count={3} />
                         ) : filteredFriends.length === 0 ? (
                             <div className="empty-state">
                                 {searchQuery ? (
@@ -299,7 +324,7 @@ const Friends = () => {
                 {activeTab === "received" && (
                     <>
                         {loading ? (
-                            <div className="loading-state">Loading requests...</div>
+                            <SkeletonCards count={2} />
                         ) : receivedRequests.length === 0 ? (
                             <div className="empty-state">
                                 <span className="empty-icon">📥</span>
@@ -326,7 +351,7 @@ const Friends = () => {
                 {activeTab === "sent" && (
                     <>
                         {loading ? (
-                            <div className="loading-state">Loading requests...</div>
+                            <SkeletonCards count={2} />
                         ) : sentRequests.length === 0 ? (
                             <div className="empty-state">
                                 <span className="empty-icon">📤</span>
@@ -360,6 +385,17 @@ const Friends = () => {
                 <AddFriendModal
                     onClose={() => setShowAddModal(false)}
                     onSendRequest={handleSendRequest}
+                />
+            )}
+
+            {confirmAction && (
+                <ConfirmDialog
+                    title={confirmAction.title}
+                    message={confirmAction.message}
+                    confirmText={confirmAction.confirmText}
+                    onConfirm={confirmAction.onConfirm}
+                    onCancel={() => setConfirmAction(null)}
+                    danger
                 />
             )}
         </div>

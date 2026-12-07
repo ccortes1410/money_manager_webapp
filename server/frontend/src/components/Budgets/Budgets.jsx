@@ -8,6 +8,8 @@ import Budget from './Budget';
 import BudgetModal from './BudgetModal';
 import BudgetCard from './BudgetCard';
 import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
+import { SkeletonCards } from '../Skeleton/Skeleton';
+import { DATA_MUTATED_EVENT } from '../QuickAdd/QuickAddFAB';
 
 const Budgets = () => {
     const [budgets, setBudgets] = useState([]);
@@ -207,6 +209,16 @@ const Budgets = () => {
     }, [get_budgets]);
 
     useEffect(() => {
+        const handleMutated = (e) => {
+            if (!e.detail?.type || e.detail.type === 'budget' || e.detail.type === 'transaction') {
+                get_budgets();
+            }
+        };
+        window.addEventListener(DATA_MUTATED_EVENT, handleMutated);
+        return () => window.removeEventListener(DATA_MUTATED_EVENT, handleMutated);
+    }, [get_budgets]);
+
+    useEffect(() => {
         if (selectedBudgetId === null) return;
         get_budget(selectedBudgetId);
     }, [selectedBudgetId, get_budget]);
@@ -344,9 +356,29 @@ const Budgets = () => {
                     {/* Budgets List */}
                     <div className="budgets-list">
                         {loading ? (
-                            <p className="loading-state">Loading budgets...</p>
+                            <SkeletonCards count={3} />
                         ) : filteredBudgets.length === 0 ? (
-                            <p className="empty-state">No budgets found.</p>
+                            <div className="mm-empty-state-box">
+                                <span className="mm-empty-state-icon">🎯</span>
+                                <p className="mm-empty-state-title">No budgets found</p>
+                                <p className="mm-empty-state-sub">
+                                    {filter === "all"
+                                        ? "Set monthly or weekly spending limits by category to stay on track."
+                                        : "No budgets match this status filter right now."}
+                                </p>
+                                {filter === "all" && (
+                                    <button
+                                        type="button"
+                                        className="mm-empty-state-cta"
+                                        onClick={() => {
+                                            setEditingBudget(null);
+                                            setShowModal(true);
+                                        }}
+                                    >
+                                        + Create First Budget
+                                    </button>
+                                )}
+                            </div>
                         ) : (
                             filteredBudgets.map((budget) => (
                                 <BudgetCard

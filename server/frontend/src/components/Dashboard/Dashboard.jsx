@@ -8,6 +8,8 @@ import CategorySpendingCard from './Dashboard Cards/CategorySpendingCard';
 import SubscriptionsCard from './Dashboard Cards/SubscriptionsCard';
 import BudgetsCard from './Dashboard Cards/BudgetsCard';
 import IncomeCard from './Dashboard Cards/IncomeCard';
+import { SkeletonDashboard } from '../Skeleton/Skeleton';
+import { DATA_MUTATED_EVENT } from '../QuickAdd/QuickAddFAB';
 import { apiFetch } from '../../utils/csrf';
 
 Chart.register(BarElement, ArcElement, LineController, LineElement, CategoryScale, LinearScale, PointElement, Tooltip, Legend, Title);
@@ -76,6 +78,12 @@ const Dashboard = () => {
         get_dashboard();
     }, [get_dashboard]);
 
+    useEffect(() => {
+        const handleMutated = () => get_dashboard();
+        window.addEventListener(DATA_MUTATED_EVENT, handleMutated);
+        return () => window.removeEventListener(DATA_MUTATED_EVENT, handleMutated);
+    }, [get_dashboard]);
+
     if (error) {
         return (
             <div className="dashboard-error">
@@ -100,8 +108,8 @@ const Dashboard = () => {
                         onSelect={setSelectedPeriod}
                     />
                 </div>
-                <div className="dashboard-loading">
-                    <p>Loading dashboard...</p>
+                <div className="dashboard-content">
+                    <SkeletonDashboard />
                 </div>
             </div>
         );

@@ -3,6 +3,7 @@ import AuthProvider from './AuthProvider';
 import { ToastProvider } from './components/Toast/ToastContext';
 import { Routes, Route, Outlet } from 'react-router-dom';
 import Sidebar from './components/Sidebar/Sidebar';
+import QuickAddFAB from './components/QuickAdd/QuickAddFAB';
 import ProtectedRoute from './ProtectedRoute';
 import LoadingScreen from './components/LoadingScreen';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -34,6 +35,7 @@ function AppLayout({ collapsed, toggleSidebar }) {
                 <main className={`main-content ${collapsed ? "collapsed" : ""}`}>
                     <Outlet />
                 </main>
+                <QuickAddFAB />
             </div>
     );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CategoryBadge } from '../../utils/categories';
 import "./SubscriptionCard.css";
 
 const SubscriptionCard = ({
@@ -60,7 +61,7 @@ const SubscriptionCard = ({
             <div className="card-details">
                 {subscription.category && (
                     <span className="detail">
-                        <span className="label">Category:</span> {subscription.category}
+                        <CategoryBadge category={subscription.category} />
                     </span>
                 )}
                 <span className="detail">

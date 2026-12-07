@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../AuthContext';
+import { useToast } from '../Toast/ToastContext';
+import ConfirmDialog from '../ConfirmDialog/ConfirmDialog';
 import { apiFetch } from '../../utils/csrf';
 import { getAvatarColor, getInitials } from '../../utils/formatters';
 import AddExpenseModal from './AddExpenseModal';
@@ -15,10 +17,12 @@ const SharedBudgetDetail = () => {
     const [ showSettleModal, setShowSettleModal ] = useState(false);
     const [ showInviteModal, setShowInviteModal ] = useState(false);
     const [ activeSection, setActiveSection ] = useState("expenses");
+    const [ confirmAction, setConfirmAction ] = useState(null);
 
     const { id } = useParams();
     const { user } = useContext(AuthContext);
     const navigate = useNavigate();
+    const toast = useToast();
     const baseUrl = "/djangoapp";
 
     const fetchBudgetDetail = useCallback(async () => {
@@ -30,7 +34,7 @@ const SharedBudgetDetail = () => {
             if (res.ok) {
                 setBudget(data);
             } else {
-                alert(data.error || "Failed to load budget");
+                toast.error(data.error || "Failed to load budget");
                 navigate("/shared-budgets");
             }
         } catch (error) {
@@ -38,7 +42,7 @@ const SharedBudgetDetail = () => {
         } finally {
             setLoading(false);
         }
-    }, [id, navigate]);
+    }, [id, navigate, toast]);
 
     const handleAddExpense = async (expenseData) => {
         try {
@@ -51,31 +55,41 @@ const SharedBudgetDetail = () => {
             if (res.ok) {
                 fetchBudgetDetail();
                 setShowExpenseModal(false);
+                toast.success("Shared expense added");
             } else {
-                alert(data.error || "Failed to add expense");
+                toast.error(data.error || "Failed to add expense");
             }
         } catch (error) {
             console.error("Error adding expense:", error);
+            toast.error("Something went wrong");
         }
     };
 
-    const handleDeleteExpense = async (expenseId) => {
-        if (!window.confirm("Delete this expense?")) return;
+    const handleDeleteExpense = (expenseId) => {
+        setConfirmAction({
+            title: "Delete Shared Expense",
+            message: "Are you sure you want to delete this shared expense?",
+            confirmText: "Delete",
+            onConfirm: async () => {
+                setConfirmAction(null);
+                try {
+                    const res = await apiFetch(`${baseUrl}/shared-budgets/${id}/expenses/${expenseId}/delete`, {
+                        method: 'DELETE',
+                    });
+                    const data = await res.json();
 
-        try {
-            const res = await apiFetch(`${baseUrl}/shared-budgets/${id}/expenses/${expenseId}/delete`, {
-                method: 'DELETE',
-            });
-            const data = await res.json();
-
-            if (res.ok) {
-                fetchBudgetDetail();
-            } else {
-                alert(data.error || "Failed to delete expense");
-            }
-        } catch (error) {
-            console.error("Error deleting expense:", error);
-        }
+                    if (res.ok) {
+                        fetchBudgetDetail();
+                        toast.success("Expense deleted");
+                    } else {
+                        toast.error(data.error || "Failed to delete expense");
+                    }
+                } catch (error) {
+                    console.error("Error deleting expense:", error);
+                    toast.error("Something went wrong");
+                }
+            },
+        });
     };
 
     const handleSettle = async (settlementData) => {
@@ -89,31 +103,41 @@ const SharedBudgetDetail = () => {
             if (res.ok) {
                 fetchBudgetDetail();
                 setShowSettleModal(false);
+                toast.success("Settlement recorded");
             } else {
-                alert(data.error || "Failed to record settlement");
+                toast.error(data.error || "Failed to record settlement");
             }
         } catch (error) {
             console.error("Error recording settlement:", error);
+            toast.error("Something went wrong");
         }
     };
 
-    const handleLeaveBudget = async () => {
-        if (!window.confirm("Are you sure you want to leave this budget?")) return;
+    const handleLeaveBudget = () => {
+        setConfirmAction({
+            title: "Leave Shared Budget",
+            message: "Are you sure you want to leave this shared budget?",
+            confirmText: "Leave",
+            onConfirm: async () => {
+                setConfirmAction(null);
+                try {
+                    const res = await apiFetch(`${baseUrl}/shared-budgets/${id}/leave`, {
+                        method: 'POST',
+                    });
+                    const data = await res.json();
 
-        try {
-            const res = await apiFetch(`${baseUrl}/shared-budgets/${id}/leave`, {
-                method: 'POST',
-            });
-            const data = await res.json();
-
-            if (res.ok) {
-                navigate("/shared-budgets");
-            } else {
-                alert(data.error || "Failed to leave budget");
-            }
-        } catch (error) {
-            console.error("Error leaving budget:", error);
-        }
+                    if (res.ok) {
+                        toast.info("Left shared budget");
+                        navigate("/shared-budgets");
+                    } else {
+                        toast.error(data.error || "Failed to leave budget");
+                    }
+                } catch (error) {
+                    console.error("Error leaving budget:", error);
+                    toast.error("Something went wrong");
+                }
+            },
+        });
     };
 
     const formatCurrency = (value) => parseFloat(value || 0).toFixed(2);
@@ -534,6 +558,17 @@ const SharedBudgetDetail = () => {
                     existingMembers={members.map((m) => m.user.id)}
                     onClose={() => setShowInviteModal(false)}
                     onInvited={() => fetchBudgetDetail()}
+                />
+            )}
+
+            {confirmAction && (
+                <ConfirmDialog
+                    title={confirmAction.title}
+                    message={confirmAction.message}
+                    confirmText={confirmAction.confirmText}
+                    onConfirm={confirmAction.onConfirm}
+                    onCancel={() => setConfirmAction(null)}
+                    danger
                 />
             )}
         </div>

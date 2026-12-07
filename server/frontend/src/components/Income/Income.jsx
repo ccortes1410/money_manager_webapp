@@ -3,6 +3,9 @@ import { useToast } from '../Toast/ToastContext';
 import { apiFetch } from "../../utils/csrf";
 import ExportButton from "../ExportButton/ExportButton";
 import { EXPORT_CONFIGS } from "../../utils/export";
+import ConfirmDialog from "../ConfirmDialog/ConfirmDialog";
+import { SkeletonTable } from "../Skeleton/Skeleton";
+import { DATA_MUTATED_EVENT } from "../QuickAdd/QuickAddFAB";
 import IncomeModal from './IncomeModal';
 import "./Income.css";
 
@@ -34,6 +37,7 @@ const Income = () => {
     const [ selectedIncomeIds, setSelectedIncomeIds ] = useState([]);
     const [ filter, setFilter ] = useState("all");
     const [ searchQuery, setSearchQuery ] = useState("");
+    const [ showDeleteConfirm, setShowDeleteConfirm ] = useState(false);
 
     const monthsRefs = useRef({}); 
     const toast = useToast();
@@ -118,7 +122,6 @@ const Income = () => {
 
     const handleDelete = async () => {
         if (selectedIncomeIds.length === 0) return;
-        if (!window.confirm(`Delete ${selectedIncomeIds.length} income record(s)?`)) return;
 
         try {
             const res = await apiFetch(`${income_url}/delete`, {
@@ -139,6 +142,8 @@ const Income = () => {
         } catch (error) {
             console.error("Error deleting income:", error);
             toast.error("Something went wrong");
+        } finally {
+            setShowDeleteConfirm(false);
         }
     };
 
@@ -255,6 +260,16 @@ const Income = () => {
 
     useEffect(() => {
         fetchIncome();
+    }, [fetchIncome]);
+
+    useEffect(() => {
+        const handleMutated = (e) => {
+            if (!e.detail?.type || e.detail.type === 'income' || e.detail.type === 'transaction') {
+                fetchIncome();
+            }
+        };
+        window.addEventListener(DATA_MUTATED_EVENT, handleMutated);
+        return () => window.removeEventListener(DATA_MUTATED_EVENT, handleMutated);
     }, [fetchIncome]);
 
     const formatCurrency = (value) => {
@@ -525,7 +540,7 @@ const Income = () => {
                             {selectedIncomeIds.length > 0 && (
                                 <button
                                     className="delete-selected-btn"
-                                    onClick={handleDelete}
+                                    onClick={() => setShowDeleteConfirm(true)}
                                 >
                                     🗑️ Delete ({selectedIncomeIds.length})
                                 </button>
@@ -537,12 +552,32 @@ const Income = () => {
                     <div className="income-table-container">
 
                         {loading ? (
-                            <div className="loading-state">Loading income data...</div>
+                            <SkeletonTable rows={5} />
                         ) : filteredIncome.length === 0 ? (
-                            <div className="empty-state">
-                                {searchQuery || filter !== "all"
-                                    ? "No income matches your filters."
-                                    : "No income records yet. Add your first one!"}
+                            <div className="mm-empty-state-box">
+                                <span className="mm-empty-state-icon">💵</span>
+                                <p className="mm-empty-state-title">
+                                    {searchQuery || filter !== "all"
+                                        ? "No income matches your filters"
+                                        : "No income logged yet"}
+                                </p>
+                                <p className="mm-empty-state-sub">
+                                    {searchQuery || filter !== "all"
+                                        ? "Try adjusting your search or source filter."
+                                        : "Add your paycheck or side earnings to track remaining funds."}
+                                </p>
+                                {!searchQuery && filter === "all" && (
+                                    <button
+                                        type="button"
+                                        className="mm-empty-state-cta"
+                                        onClick={() => {
+                                            setEditingIncome(null);
+                                            setShowModal(true);
+                                        }}
+                                    >
+                                        + Add First Income
+                                    </button>
+                                )}
                             </div>
                         ) : (
                             <table className="income-table">
@@ -645,6 +680,17 @@ const Income = () => {
                             handleCreate(data);
                         }
                     }}
+                />
+            )}
+
+            {showDeleteConfirm && (
+                <ConfirmDialog
+                    title="Delete Income Records"
+                    message={`Are you sure you want to delete ${selectedIncomeIds.length} income record(s)? This action cannot be undone.`}
+                    confirmText="Delete"
+                    onConfirm={handleDelete}
+                    onCancel={() => setShowDeleteConfirm(false)}
+                    danger
                 />
             )}
         </div>
