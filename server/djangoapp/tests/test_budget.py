@@ -121,24 +121,38 @@ class BudgetAPITests(BaseTestCase):
         data = response.json()
         self.assertEqual(len(data['budgets']), 1)
 
-    def test_dashboard_budget_summary_includes_budgets_overlapping_period(self):
+    def test_dashboard_budget_summary_reflects_currently_active_budgets(self):
+        # Currently active budget for the last 7 days -> next 23 days
         self._seed_budget(
+            category="Entertainment",
             amount="800.00",
-            period_start=(self.today - timezone.timedelta(days=40)).isoformat(),
-            period_end=(self.today - timezone.timedelta(days=10)).isoformat(),
+            period_start=(self.today - timezone.timedelta(days=7)).isoformat(),
+            period_end=(self.today + timezone.timedelta(days=23)).isoformat(),
+            is_active=True,
         )
+        # Deactivated historical budget from last month
         self._seed_budget(
-            category="Old budget",
-            amount="5000.00",
-            period_start=(self.today - timezone.timedelta(days=60)).isoformat(),
-            period_end=(self.today - timezone.timedelta(days=31)).isoformat(),
+            category="Entertainment",
+            amount="800.00",
+            period_start=(self.today - timezone.timedelta(days=38)).isoformat(),
+            period_end=(self.today - timezone.timedelta(days=8)).isoformat(),
+            is_active=False,
         )
+        # Transaction inside the active budget's period -> counted
         self.test_api.seed("transactions", {
             "user_id": self.user1.id,
             "category": "Entertainment",
             "amount": "200.00",
             "date": self.today.isoformat(),
         })
+        # Transaction within last 30 days, but BEFORE the active budget started -> NOT counted
+        self.test_api.seed("transactions", {
+            "user_id": self.user1.id,
+            "category": "Entertainment",
+            "amount": "750.00",
+            "date": (self.today - timezone.timedelta(days=15)).isoformat(),
+        })
+        # Transaction in an unbudgeted category -> NOT counted
         self.test_api.seed("transactions", {
             "user_id": self.user1.id,
             "category": "UnbudgetedCategory",
@@ -151,6 +165,7 @@ class BudgetAPITests(BaseTestCase):
         self.assertEqual(summary["total_budgeted"], 800.0)
         self.assertEqual(summary["total_spent"], 200.0)
         self.assertEqual(summary["remaining"], 600.0)
+        self.assertFalse(summary["is_over"])
 
     def test_dashboard_categories_assign_subscription_payments_to_subscription_category(self):
         self.test_api.seed("subscriptions", {

@@ -24,51 +24,27 @@ def _iso_date(dt):
     return dt.date().isoformat() if hasattr(dt, "date") else dt.isoformat()
 
 
-def get_budgets_data(user, period):
-    """Get budget summary for dashboard."""
-    start, end = get_date_bounds(period)
-
-    budget_params = {"user_id": user.id}
-    transaction_params = {"user_id": user.id}
-    payment_params = {"user_id": user.id}
-
-    if start and end:
-        budget_params["period_start__lte"] = _iso_date(end)
-        budget_params["period_end__gte"] = _iso_date(start)
-        transaction_params["date__gte"] = _iso_date(start)
-        transaction_params["date__lte"] = _iso_date(end)
-        payment_params["due_date__gte"] = _iso_date(start)
-        payment_params["due_date__lte"] = _iso_date(end)
-    # Get budgets for the period (only active budgets count toward total_budgeted)
-    budgets = get_request("budgets/", **budget_params) or []
-    active_budgets = [b for b in budgets if b.get("is_active", True)]
-    active_categories = {
-        (b.get("category") or "").strip().lower()
-        for b in active_budgets
-        if (b.get("category") or "").strip()
-    }
-
-    transactions = [
-        t for t in (get_request("transactions/", **transaction_params) or [])
-        if (t.get("category") or "").strip().lower() in active_categories
+def get_budgets_data(user, period=None):
+    """Get summary of currently active budgets for dashboard (matching the Budgets view)."""
+    rows = get_request("budgets/", user_id=user.id) or []
+    active_budgets = [
+        budget_from_row(r)
+        for r in rows
+        if r.get("is_active", True)
     ]
 
-    active_subs = get_request("subscriptions/", user_id=user.id, status="active") or []
-    matching_sub_ids = {
-        s["id"]
-        for s in active_subs
-        if (s.get("category") or "").strip().lower() in active_categories
-    }
-    subscription_payments = [
-        p for p in (get_request("subscription-payments/", **payment_params) or [])
-        if p.get("is_paid", True)
-        and (p.get("subscription_id") or p.get("subscription")) in matching_sub_ids
-    ]
+    total_budgeted = Decimal("0")
+    total_spent = Decimal("0")
+    over_count = 0
 
-    total_budgeted = sum((Decimal(str(b["amount"])) for b in active_budgets), Decimal("0"))
-    transaction_spent = sum((Decimal(str(t["amount"])) for t in transactions), Decimal("0"))
-    subscription_spent = sum((Decimal(str(p["amount"])) for p in subscription_payments), Decimal("0"))
-    total_spent = transaction_spent + subscription_spent
+    for budget in active_budgets:
+        spent_breakdown = compute_budget_spent(budget)
+        budget_spent = Decimal(str(spent_breakdown["total"]))
+        total_budgeted += budget.amount
+        total_spent += budget_spent
+        if budget_spent > budget.amount:
+            over_count += 1
+
     remaining = total_budgeted - total_spent
     percent_used = round(float(total_spent / total_budgeted) * 100, 1) if total_budgeted > 0 else 0
 
@@ -77,7 +53,9 @@ def get_budgets_data(user, period):
         "total_spent": float(total_spent),
         "remaining": float(remaining),
         "percent_used": percent_used,
-        "is_over": remaining < 0
+        "is_over": remaining < 0,
+        "active_count": len(active_budgets),
+        "over_count": over_count,
     }
 
 

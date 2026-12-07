@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Doughnut } from "react-chartjs-2";
 
-const BudgetsCard = ({ budgets = {}, period }) => {
+const BudgetsCard = ({ budgets = {} }) => {
     const {
         total_budgeted = 0,
         total_spent = 0,
@@ -94,9 +94,9 @@ const BudgetsCard = ({ budgets = {}, period }) => {
     if (total_budgeted === 0) {
         return (
             <div className="card-inner">
-                <h3>Budgets ({period})</h3>
+                <h3>Active Budgets</h3>
                 <div className="no-data-container">
-                    <p className="no-data">No budgets for this period.</p>
+                    <p className="no-data">No active budgets.</p>
                 </div>
             </div>
         );
@@ -104,7 +104,7 @@ const BudgetsCard = ({ budgets = {}, period }) => {
 
     return (
         <div className="card-inner">
-            <h3>Budgets ({period})</h3>
+            <h3>Active Budgets</h3>
             <div className="chart-with-legend">
                 <div className="chart-container">
                     <Doughnut
