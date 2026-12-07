@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Doughnut } from "react-chartjs-2";
+import { Link } from "react-router-dom";
 
 const BudgetsCard = ({ budgets = {} }) => {
     const {
@@ -94,9 +95,17 @@ const BudgetsCard = ({ budgets = {} }) => {
     if (total_budgeted === 0) {
         return (
             <div className="card-inner">
-                <h3>Active Budgets</h3>
+                <div className="dashboard-card-title-row">
+                    <h3>Active Budgets</h3>
+                    <Link to="/budgets" className="dashboard-card-link">
+                        Manage →
+                    </Link>
+                </div>
                 <div className="no-data-container">
                     <p className="no-data">No active budgets.</p>
+                    <Link to="/budgets" className="dashboard-empty-link">
+                        + Create budget
+                    </Link>
                 </div>
             </div>
         );
@@ -104,7 +113,12 @@ const BudgetsCard = ({ budgets = {} }) => {
 
     return (
         <div className="card-inner">
-            <h3>Active Budgets</h3>
+            <div className="dashboard-card-title-row">
+                <h3>Active Budgets</h3>
+                <Link to="/budgets" className="dashboard-card-link">
+                    Manage →
+                </Link>
+            </div>
             <div className="chart-with-legend">
                 <div className="chart-container">
                     <Doughnut

@@ -1,12 +1,23 @@
 import { Bar } from "react-chartjs-2";
+import { Link } from "react-router-dom";
 import './TransactionsCard.css'
 
 const TransactionsCard = ({ transactions, period }) => {
     if (!transactions.length) {
         return (
-            <div className="dashboard-card transactions">
-                <h3>Transactions ({period})</h3>
-                <p>No transactions for this period.</p>
+            <div className="card-inner">
+                <div className="dashboard-card-title-row">
+                    <h3>Transactions ({period})</h3>
+                    <Link to="/transactions" className="dashboard-card-link">
+                        View all →
+                    </Link>
+                </div>
+                <div className="no-data-container">
+                    <p className="no-data">No transactions for this period.</p>
+                    <Link to="/transactions" className="dashboard-empty-link">
+                        + Log expense
+                    </Link>
+                </div>
             </div>
         );
     }
@@ -64,7 +75,12 @@ const TransactionsCard = ({ transactions, period }) => {
 
     return (
         <div className="card-inner">
-            <h3>Transactions ({period})</h3>
+            <div className="dashboard-card-title-row">
+                <h3>Transactions ({period})</h3>
+                <Link to="/transactions" className="dashboard-card-link">
+                    View all →
+                </Link>
+            </div>
             <div className="chart-container">
                 <Bar data={chartData} options={chartOptions}/>
             </div>

@@ -14,6 +14,11 @@ from .incomes_views import get_income_data
 
 from ..restapi import get_request, post_request, patch_request, delete_request
 from ..services.date_filter import get_date_bounds, get_period_label, get_period_display_dates
+from ..services.subscription_service import (
+    _parse_api_date,
+    get_first_billing_date,
+    get_next_billing_date,
+)
 from ..services.api_adapters import (
     transaction_from_row,
     subscription_from_row,
@@ -202,7 +207,11 @@ def compute_spending_by_category(user, period: str):
         payment_params["due_date__lte"] = _iso_date(end)
     subscription_payments = get_request("subscription-payments/", **payment_params) or []
 
-    # Process subscription payments by category (need to get subscription details)
+    # Pre-fetch active subscriptions once to avoid N+1 API requests
+    active_subs = get_request("subscriptions/", user_id=user.id, status="active") or []
+    active_subs_by_id = {s["id"]: s for s in active_subs if s.get("id") is not None}
+
+    # Process subscription payments by category
     for p in subscription_payments:
         if not p.get("is_paid", True):
             continue
@@ -210,8 +219,8 @@ def compute_spending_by_category(user, period: str):
         if not subscription_id:
             continue
 
-        subscription_row = get_request(f"subscriptions/{subscription_id}")
-        if not subscription_row or subscription_row.get("status") != "active":
+        subscription_row = active_subs_by_id.get(subscription_id)
+        if not subscription_row:
             continue
 
         category = subscription_row.get("category") or "Uncategorized"
@@ -241,6 +250,162 @@ def compute_spending_by_category(user, period: str):
         "total": grand_total,
         "transaction_total": sum(cat["transactions"] for cat in result),
         "subscription_total": sum(cat["subscriptions"] for cat in result)
+    }
+
+
+def _compute_period_comparison_and_kpis(user, period, categories, income):
+    """Compute period-over-period spending trend and financial health KPIs."""
+    today = timezone.now().date()
+    start, end = get_date_bounds(period)
+    current_spent = round(float(categories.get("total", 0) or 0), 2)
+    total_income = round(float(income.get("total_income", 0) or 0), 2)
+    net_cash_flow = round(total_income - current_spent, 2)
+    savings_rate = (
+        round(((total_income - current_spent) / total_income) * 100, 1)
+        if total_income > 0
+        else None
+    )
+
+    cat_list = categories.get("categories") or []
+    top_category = cat_list[0] if cat_list else None
+
+    previous_spent = None
+    delta_amount = None
+    delta_percent = None
+
+    if start and end:
+        start_d = start.date() if hasattr(start, "date") else start
+        end_d = end.date() if hasattr(end, "date") else end
+        span_days = max(1, (end_d - start_d).days + 1)
+        prev_end = start_d - timedelta(days=1)
+        prev_start = prev_end - timedelta(days=span_days - 1)
+
+        prev_txs = get_request(
+            "transactions/",
+            user_id=user.id,
+            date__gte=prev_start.isoformat(),
+            date__lte=prev_end.isoformat(),
+        ) or []
+        active_subs = get_request("subscriptions/", user_id=user.id, status="active") or []
+        active_sub_ids = {s["id"] for s in active_subs if s.get("id") is not None}
+        prev_payments = [
+            p
+            for p in (
+                get_request(
+                    "subscription-payments/",
+                    user_id=user.id,
+                    due_date__gte=prev_start.isoformat(),
+                    due_date__lte=prev_end.isoformat(),
+                )
+                or []
+            )
+            if p.get("is_paid", True)
+            and (p.get("subscription_id") or p.get("subscription")) in active_sub_ids
+        ]
+
+        prev_tx_sum = sum(float(t.get("amount", 0) or 0) for t in prev_txs)
+        prev_sub_sum = sum(float(p.get("amount", 0) or 0) for p in prev_payments)
+        previous_spent = round(prev_tx_sum + prev_sub_sum, 2)
+        delta_amount = round(current_spent - previous_spent, 2)
+        if previous_spent > 0:
+            delta_percent = round(((current_spent - previous_spent) / previous_spent) * 100, 1)
+        elif current_spent > 0:
+            delta_percent = 100.0
+        else:
+            delta_percent = 0.0
+    else:
+        span_days = 30
+        all_txs = get_request("transactions/", user_id=user.id) or []
+        tx_dates = []
+        for t in all_txs:
+            d = _parse_api_date(t.get("date"))
+            if d:
+                tx_dates.append(d)
+        if tx_dates:
+            span_days = max(1, (today - min(tx_dates)).days + 1)
+
+    daily_average_spend = round(current_spent / max(1, span_days), 2)
+
+    period_compare_labels = {
+        "daily": "vs yesterday",
+        "weekly": "vs prior 7 days",
+        "monthly": "vs prior 30 days",
+        "yearly": "vs prior year",
+    }
+
+    return (
+        {
+            "previous_spent": previous_spent,
+            "delta_amount": delta_amount,
+            "delta_percent": delta_percent,
+            "label": period_compare_labels.get(period),
+        },
+        {
+            "period_spent": current_spent,
+            "net_cash_flow": net_cash_flow,
+            "savings_rate": savings_rate,
+            "daily_average_spend": daily_average_spend,
+            "top_category": top_category,
+        },
+    )
+
+
+def _get_recent_activity(user):
+    """Return latest 5 transactions and active subscriptions renewing in the next 7 days."""
+    today = timezone.now().date()
+
+    all_txs = list(get_request("transactions/", user_id=user.id) or [])
+    all_txs.sort(
+        key=lambda t: (str(t.get("date") or ""), int(t.get("id") or 0)),
+        reverse=True,
+    )
+    recent_transactions = [
+        {
+            "id": t.get("id"),
+            "description": t.get("description") or "General",
+            "category": t.get("category") or "Uncategorized",
+            "amount": float(t.get("amount", 0) or 0),
+            "date": str(t.get("date") or "").split("T")[0],
+        }
+        for t in all_txs[:5]
+    ]
+
+    upcoming_renewals = []
+    active_subs = get_request("subscriptions/", user_id=user.id, status="active") or []
+    for s_row in active_subs:
+        try:
+            start_dt = _parse_api_date(s_row.get("start_date"))
+            end_dt = _parse_api_date(s_row.get("end_date"))
+            if not start_dt or (end_dt and end_dt < today):
+                continue
+            cycle = s_row.get("billing_cycle", "monthly")
+            b_day = int(s_row.get("billing_day") or 1)
+            next_due = get_first_billing_date(start_dt, cycle, b_day)
+            guard = 0
+            while next_due < today and guard < 1000:
+                next_due = get_next_billing_date(next_due, cycle, b_day)
+                guard += 1
+            if end_dt and next_due > end_dt:
+                continue
+            days_until = (next_due - today).days
+            if 0 <= days_until <= 7:
+                upcoming_renewals.append({
+                    "id": s_row.get("id"),
+                    "name": s_row.get("name", "Subscription"),
+                    "category": s_row.get("category") or "Uncategorized",
+                    "amount": float(s_row.get("amount", 0) or 0),
+                    "billing_cycle": cycle,
+                    "next_due": next_due.isoformat(),
+                    "days_until": days_until,
+                })
+        except Exception:
+            continue
+
+    upcoming_renewals.sort(key=lambda r: (r["days_until"], r["name"].lower()))
+
+    return {
+        "recent_transactions": recent_transactions,
+        "upcoming_renewals": upcoming_renewals[:5],
     }
 
 def dashboard(request):
@@ -311,6 +476,11 @@ def dashboard(request):
             # Get income data (already API-based via local view)
             income = get_income_data(request.user, period)
 
+            comparison, kpis = _compute_period_comparison_and_kpis(
+                request.user, period, categories, income
+            )
+            recent_activity = _get_recent_activity(request.user)
+
             return JsonResponse({
                 "dashboard": {
                     "transactions": transactions,
@@ -318,6 +488,9 @@ def dashboard(request):
                     "subscriptions": subscriptions,
                     "budgets": budgets,
                     "income": income,
+                    "comparison": comparison,
+                    "kpis": kpis,
+                    "recent_activity": recent_activity,
                     "period": {
                         "value": period,
                         "label": get_period_label(period),

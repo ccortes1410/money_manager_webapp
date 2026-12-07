@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useToast } from '../Toast/ToastContext';
 import { apiFetch } from '../../utils/csrf';
 import ExportButton from '../../components/ExportButton/ExportButton';
@@ -16,8 +17,9 @@ const Transactions = () => {
     const [ showModal, setShowModal ] = useState(false);
     const [ editingTransaction, setEditingTransaction ] = useState(null);
     const [ selectedTransactions, setSelectedTransactions ] = useState([]);
+    const [ searchParams, setSearchParams ] = useSearchParams();
     const [ searchQuery, setSearchQuery ] = useState("");
-    const [ filter, setFilter ] = useState("all");
+    const [ filter, setFilter ] = useState(() => searchParams.get("category") || "all");
     const [ sortConfig, setSortConfig ] = useState({ key: 'date', direction: 'desc' });
     const [ showDeleteConfirm, setShowDeleteConfirm ] = useState(false);
     const [ budgetedCategories, setBudgetedCategories ] = useState([]);
@@ -163,7 +165,8 @@ const Transactions = () => {
         }
 
         if (filter !== "all") {
-            result = result.filter(tx => tx.category === filter);
+            const target = filter.toLowerCase();
+            result = result.filter(tx => (tx.category || "Uncategorized").toLowerCase() === target);
         }
 
         // Apply sorting
@@ -240,7 +243,28 @@ const Transactions = () => {
         return () => window.removeEventListener(DATA_MUTATED_EVENT, handleMutated);
     }, [fetchTransactions]);
 
+    useEffect(() => {
+        const paramCat = searchParams.get("category");
+        if (paramCat) {
+            const matched = categories.find(
+                (c) => c.toLowerCase() === paramCat.toLowerCase()
+            );
+            setFilter(matched || paramCat);
+        }
+    }, [searchParams, categories]);
     // Sort indicator component
+    const handleCategoryFilterChange = (val) => {
+        setFilter(val);
+        if (val === "all") {
+            if (searchParams.has("category")) {
+                const next = new URLSearchParams(searchParams);
+                next.delete("category");
+                setSearchParams(next, { replace: true });
+            }
+        } else {
+            setSearchParams({ category: val }, { replace: true });
+        }
+    };
     const SortIndicator = ({ columnKey}) => {
         if (sortConfig.key !== columnKey) return <span className="sort-icon">↕</span>;
         return <span className="sort-icon active">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>
@@ -342,10 +366,13 @@ const Transactions = () => {
                 <div className="filter-controls">
                     <select
                         value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
+                        onChange={(e) => handleCategoryFilterChange(e.target.value)}
                         className="category-filter"
                     >
                         <option value="all">All Categories</option>
+                        {filter !== "all" && !categories.includes(filter) && (
+                            <option value={filter}>{filter}</option>
+                        )}
                         {categories.map(cat => (
                             <option key={cat} value={cat}>{cat}</option>
                         ))}

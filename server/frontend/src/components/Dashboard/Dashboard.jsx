@@ -8,6 +8,8 @@ import CategorySpendingCard from './Dashboard Cards/CategorySpendingCard';
 import SubscriptionsCard from './Dashboard Cards/SubscriptionsCard';
 import BudgetsCard from './Dashboard Cards/BudgetsCard';
 import IncomeCard from './Dashboard Cards/IncomeCard';
+import RecentActivityCard from './Dashboard Cards/RecentActivityCard';
+import DashboardKPIs from './DashboardKPIs';
 import { SkeletonDashboard } from '../Skeleton/Skeleton';
 import { DATA_MUTATED_EVENT } from '../QuickAdd/QuickAddFAB';
 import { apiFetch } from '../../utils/csrf';
@@ -41,6 +43,12 @@ const Dashboard = () => {
             total_income: 0,
             total_spent: 0,
             remaining: 0,
+        },
+        comparison: {},
+        kpis: {},
+        recent_activity: {
+            recent_transactions: [],
+            upcoming_renewals: [],
         },
         period: {
             value: "monthly",
@@ -131,6 +139,13 @@ const Dashboard = () => {
                 />
             </div>
 
+            {/* Top KPI Strip */}
+            <DashboardKPIs
+                kpis={dashboard?.kpis}
+                comparison={dashboard?.comparison}
+                income={dashboard?.income}
+            />
+
             {/* Scrollable content */}
             <div className="dashboard-content">
                 {/* Main cards grid */}
@@ -175,6 +190,9 @@ const Dashboard = () => {
                     </div>
                 </div>
             </div>
+
+            {/* Bottom Recent Transactions & Upcoming Bills */}
+            <RecentActivityCard activity={dashboard?.recent_activity} />
         </div>
     );
 };

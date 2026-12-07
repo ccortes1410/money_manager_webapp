@@ -1,5 +1,11 @@
 import { useMemo } from "react";
 import { Doughnut } from "react-chartjs-2";
+import { Link } from "react-router-dom";
+
+const COLORS = {
+    active: 'rgba(34, 197, 94, 1)',
+    inactive: 'rgba(107, 114, 128, 1)',
+};
 
 const SubscriptionsCard = ({ subscriptions, period }) => {
     const { active, inactive } = useMemo(() => {
@@ -22,11 +28,6 @@ const SubscriptionsCard = ({ subscriptions, period }) => {
     }, [subscriptions]);
     const totalCount = (active.count || 0) + (inactive.count || 0);
     const totalAmount = (active.total || 0) + (inactive.total || 0);
-
-    const COLORS = {
-        active: 'rgba(34, 197, 94, 1)',
-        inactive: 'rgba(107, 114, 128, 1)',
-    };
 
     const chartData = useMemo(() => ({
         labels: ['Active','Inactive'],
@@ -88,9 +89,17 @@ const SubscriptionsCard = ({ subscriptions, period }) => {
     if (totalCount === 0) {
         return (
             <div className="card-inner">
-                <h3>Subscriptions ({period})</h3>
+                <div className="dashboard-card-title-row">
+                    <h3>Subscriptions ({period})</h3>
+                    <Link to="/subscriptions" className="dashboard-card-link">
+                        Manage →
+                    </Link>
+                </div>
                 <div className="no-data-container">
                     <p className="no-data">No subscriptions for this period.</p>
+                    <Link to="/subscriptions" className="dashboard-empty-link">
+                        + Add subscription
+                    </Link>
                 </div>
             </div>
         );
@@ -98,7 +107,12 @@ const SubscriptionsCard = ({ subscriptions, period }) => {
 
     return (
         <div className="card-inner">
-            <h3>Subscriptions ({period})</h3>
+            <div className="dashboard-card-title-row">
+                <h3>Subscriptions ({period})</h3>
+                <Link to="/subscriptions" className="dashboard-card-link">
+                    Manage →
+                </Link>
+            </div>
             <div className="chart-with-legend">
                 <div className="chart-container">
                     <Doughnut

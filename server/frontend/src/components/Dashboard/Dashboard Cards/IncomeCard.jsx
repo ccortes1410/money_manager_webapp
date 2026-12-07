@@ -1,4 +1,6 @@
 
+import { Link } from "react-router-dom";
+
 const IncomeCard = ({ income = {}, period }) => {
     const {
         total_income = 0,
@@ -21,9 +23,17 @@ const IncomeCard = ({ income = {}, period }) => {
     if (total_income === 0) {
         return (
             <div className="card-inner">
-                <h3>Income ({period})</h3>
+                <div className="dashboard-card-title-row">
+                    <h3>Income ({period})</h3>
+                    <Link to="/income" className="dashboard-card-link">
+                        Details →
+                    </Link>
+                </div>
                 <div className="no-data-container">
                     <p className="no-data">No income for this period.</p>
+                    <Link to="/income" className="dashboard-empty-link">
+                        + Add income
+                    </Link>
                 </div>
             </div>
         );
@@ -31,7 +41,12 @@ const IncomeCard = ({ income = {}, period }) => {
 
     return (
         <div className="card-inner">
-            <h3>Income ({period})</h3>
+            <div className="dashboard-card-title-row">
+                <h3>Income ({period})</h3>
+                <Link to="/income" className="dashboard-card-link">
+                    Details →
+                </Link>
+            </div>
             <div className="dashboard-income-content">
                 {/* Top label - Remaining */}
                 <div className="dashboard-income-label top">
