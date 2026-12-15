@@ -9,8 +9,12 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
 
     const periodSpent = Number(kpis.period_spent ?? 0);
     const totalIncome = Number(income.total_income ?? 0);
+    const carryover = Number(kpis.carryover ?? income.carryover ?? 0);
     const incomeSpent = Number(kpis.income_spent ?? income.total_spent ?? periodSpent);
-    const netCashFlow = Number(kpis.net_cash_flow ?? totalIncome - incomeSpent);
+    const netCashFlow = Number(
+        kpis.net_cash_flow ?? income.remaining ?? totalIncome + carryover - incomeSpent
+    );
+    const hasCarryover = Math.abs(carryover) >= 0.01;
     const cycleLabel = kpis.cycle_label || income.cycle_label || '';
     const savingsRate = kpis.savings_rate;
     const dailyAvg = Number(kpis.daily_average_spend ?? 0);
@@ -53,19 +57,25 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
                 </div>
             </div>
 
-            {/* 2. Net Cash Flow */}
+            {/* 2. Remaining Balance / Net Cash Flow */}
             <div className="dashboard-kpi-card">
                 <div className="kpi-top-row">
                     <span className="kpi-label">
-                        Net Cash Flow{cycleLabel ? ` (${cycleLabel})` : ''}
+                        Remaining{cycleLabel ? ` (${cycleLabel})` : ''}
                     </span>
                     <span className={`kpi-dot ${netCashFlow >= 0 ? 'positive' : 'negative'}`} />
                 </div>
                 <div className={`kpi-value ${netCashFlow >= 0 ? 'positive' : 'negative'}`}>
-                    {netCashFlow >= 0 ? '+' : '-'}{formatMoney(Math.abs(netCashFlow))}
+                    {netCashFlow < 0 ? '-' : ''}{formatMoney(Math.abs(netCashFlow))}
                 </div>
                 <div className="kpi-subtext">
-                    Income {formatMoney(totalIncome)} − Spent {formatMoney(incomeSpent)}
+                    Income {formatMoney(totalIncome)}
+                    {hasCarryover
+                        ? carryover > 0
+                            ? ` + ${formatMoney(carryover)} carry-over`
+                            : ` − ${formatMoney(Math.abs(carryover))} prior`
+                        : ''}
+                    {' '}− Spent {formatMoney(incomeSpent)}
                 </div>
             </div>
 

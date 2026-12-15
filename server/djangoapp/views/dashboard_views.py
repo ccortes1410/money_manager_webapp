@@ -259,10 +259,12 @@ def _compute_period_comparison_and_kpis(user, period, categories, income):
     start, end = get_date_bounds(period)
     current_spent = round(float(categories.get("total", 0) or 0), 2)
 
-    # Match Net Cash Flow and Savings Rate strictly to the same cycle as income
+    # Match Remaining Balance / Net Cash Flow and Savings Rate to the active income cycle + carry-over
     total_income = round(float(income.get("total_income", 0) or 0), 2)
+    carryover = round(float(income.get("carryover", 0) or 0), 2)
     income_spent = round(float(income.get("total_spent", 0) or 0), 2)
-    net_cash_flow = round(total_income - income_spent, 2)
+    cycle_net = round(float(income.get("cycle_net", total_income - income_spent) or 0), 2)
+    net_cash_flow = round(float(income.get("remaining", total_income + carryover - income_spent) or 0), 2)
     savings_rate = (
         round(((total_income - income_spent) / total_income) * 100, 1)
         if total_income > 0
@@ -346,6 +348,8 @@ def _compute_period_comparison_and_kpis(user, period, categories, income):
         {
             "period_spent": current_spent,
             "income_spent": income_spent,
+            "carryover": carryover,
+            "cycle_net": cycle_net,
             "net_cash_flow": net_cash_flow,
             "savings_rate": savings_rate,
             "daily_average_spend": daily_average_spend,

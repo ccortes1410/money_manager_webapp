@@ -102,16 +102,30 @@ def _iso_date(dt):
     return dt.date().isoformat() if hasattr(dt, "date") else dt.isoformat()
 
 
+def _parse_row_date(val):
+    """Parse a date/datetime/ISO string into a Python date, or None."""
+    if not val:
+        return None
+    if hasattr(val, "date"):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    try:
+        return date.fromisoformat(str(val).split("T", 1)[0])
+    except ValueError:
+        return None
+
+
 def get_income_data(user, period):
     """
-    Get income vs spending for the Dashboard.
-    - For 'daily', 'weekly', and 'monthly', reflects the user's currently active
-      income cycle (period_start <= today <= period_end, falling back to the
-      current calendar month) and subtracts ONLY expenses within that exact cycle,
-      preventing rolling 30-day windows from double-counting two monthly paychecks
-      or dropping early-cycle expenses.
-    - For 'yearly', uses the current calendar year (Jan 1 - Dec 31).
-    - For 'total', uses all-time incomes minus all-time expenses (account balance).
+    Get income vs spending and true remaining balance for the Dashboard.
+    - Resolves the active income cycle for 'daily', 'weekly', and 'monthly'
+      (trimmed past any overlapping prior paycheck's period_end so boundary
+      transactions from the previous cycle are not subtracted twice).
+    - Carries forward net surplus/deficit from prior cycles (`carryover`) so
+      `remaining` always matches the user's true account balance and `/income`.
+    - For 'yearly', uses Jan 1 - Dec 31 of the current year (plus prior-year carry-over).
+    - For 'total', uses all-time incomes minus all-time expenses.
     """
     from django.utils import timezone as dj_tz
 
@@ -119,89 +133,175 @@ def get_income_data(user, period):
     all_rows = get_request("incomes/", user_id=user.id) or []
     all_incomes = [income_from_row(r) for r in all_rows]
 
+    all_transactions = get_request("transactions/", user_id=user.id) or []
+    all_paid_subs = [
+        p for p in (get_request("subscription-payments/", user_id=user.id) or [])
+        if p.get("is_paid", True)
+    ]
+
+    def _inc_effective_start(inc):
+        return inc.period_start or inc.date_received
+
     if period == "total":
-        cycle_start = None
-        cycle_end = None
-        matched_incomes = all_incomes
+        raw_cycle_start = None
+        expense_cycle_start = None
+        effective_end = None
+        matched_incomes = list(all_incomes)
+        prior_incomes = []
         cycle_label = "All Time"
     elif period == "yearly":
-        cycle_start = date(today.year, 1, 1)
-        cycle_end = date(today.year, 12, 31)
+        raw_cycle_start = date(today.year, 1, 1)
+        expense_cycle_start = raw_cycle_start
+        effective_end = date(today.year, 12, 31)
         matched_incomes = [
             inc for inc in all_incomes
-            if inc.period_start and cycle_start <= inc.period_start <= cycle_end
+            if _inc_effective_start(inc) and raw_cycle_start <= _inc_effective_start(inc) <= effective_end
+        ]
+        matched_ids = {inc.id for inc in matched_incomes}
+        prior_incomes = [
+            inc for inc in all_incomes
+            if inc.id not in matched_ids
+            and _inc_effective_start(inc)
+            and _inc_effective_start(inc) < raw_cycle_start
         ]
         cycle_label = str(today.year)
     else:
         covering_today = [
             inc for inc in all_incomes
-            if inc.period_start and inc.period_end and inc.period_start <= today <= inc.period_end
+            if inc.period_start
+            and inc.period_start <= today <= (inc.period_end or inc.period_start)
         ]
         if covering_today:
-            cycle_start = min(inc.period_start for inc in covering_today)
-            cycle_end = max(inc.period_end for inc in covering_today)
+            raw_cycle_start = min(inc.period_start for inc in covering_today)
+            cycle_end = max((inc.period_end or inc.period_start) for inc in covering_today)
+            effective_end = max(cycle_end, today)
+            covering_ids = {inc.id for inc in covering_today}
             matched_incomes = [
                 inc for inc in all_incomes
-                if inc.period_start and inc.period_end
-                and inc.period_start >= cycle_start and inc.period_end <= cycle_end
+                if inc.id in covering_ids
+                or (
+                    _inc_effective_start(inc)
+                    and raw_cycle_start <= _inc_effective_start(inc) <= effective_end
+                )
             ]
-            cycle_label = f"{cycle_start.strftime('%b %d')} – {cycle_end.strftime('%b %d')}"
         else:
-            cycle_start = date(today.year, today.month, 1)
+            raw_cycle_start = date(today.year, today.month, 1)
             if today.month == 12:
                 cycle_end = date(today.year + 1, 1, 1) - timedelta(days=1)
             else:
                 cycle_end = date(today.year, today.month + 1, 1) - timedelta(days=1)
+            effective_end = max(cycle_end, today)
             matched_incomes = [
                 inc for inc in all_incomes
-                if (inc.period_start and inc.period_end and inc.period_start >= cycle_start and inc.period_end <= cycle_end)
-                or (inc.date_received and cycle_start <= inc.date_received <= cycle_end)
+                if _inc_effective_start(inc)
+                and raw_cycle_start <= _inc_effective_start(inc) <= effective_end
             ]
-            cycle_label = today.strftime("%B %Y")
 
-            # If no income started/was received this calendar month yet, fall back to the single
-            # most recent income whose period ended earlier this month (e.g. Nov 15 - Dec 14 on Dec 15)
             if not matched_incomes:
                 recent_in_month = [
                     inc for inc in all_incomes
-                    if inc.period_start and inc.period_end and cycle_start <= inc.period_end <= cycle_end
+                    if inc.period_start and inc.period_end and raw_cycle_start <= inc.period_end <= cycle_end
                 ]
                 if recent_in_month:
                     latest_inc = max(recent_in_month, key=lambda i: i.period_end)
-                    cycle_start = latest_inc.period_start
+                    raw_cycle_start = latest_inc.period_start
                     cycle_end = latest_inc.period_end
-                    matched_incomes = [latest_inc]
-                    cycle_label = f"{cycle_start.strftime('%b %d')} – {cycle_end.strftime('%b %d')}"
+                    effective_end = max(cycle_end, today)
+                    matched_incomes = [
+                        inc for inc in all_incomes
+                        if inc.id == latest_inc.id
+                        or (
+                            _inc_effective_start(inc)
+                            and raw_cycle_start <= _inc_effective_start(inc) <= effective_end
+                        )
+                    ]
 
-    transaction_params = {"user_id": user.id}
-    subscription_payment_params = {"user_id": user.id}
-    if cycle_start and cycle_end:
-        transaction_params["date__gte"] = cycle_start.isoformat()
-        transaction_params["date__lte"] = cycle_end.isoformat()
-        subscription_payment_params["due_date__gte"] = cycle_start.isoformat()
-        subscription_payment_params["due_date__lte"] = cycle_end.isoformat()
+        matched_ids = {inc.id for inc in matched_incomes}
 
-    transactions = get_request("transactions/", **transaction_params) or []
-    subscription_payments = [
-        p for p in (get_request("subscription-payments/", **subscription_payment_params) or [])
-        if p.get("is_paid", True)
-    ]
+        # Any earlier income strictly before raw_cycle_start contributes to prior carry-over
+        prior_incomes = [
+            inc for inc in all_incomes
+            if inc.id not in matched_ids
+            and (
+                not _inc_effective_start(inc)
+                or _inc_effective_start(inc) < raw_cycle_start
+            )
+        ]
+
+        # If a prior income's period_end overlaps raw_cycle_start (e.g. Nov 1-30 followed by
+        # Nov 28-Dec 31 or Oct 30-Nov 30 followed by Nov 30-Dec 30), keep expenses through that
+        # prior period_end attached to the prior cycle so they aren't subtracted from the new cycle.
+        expense_cycle_start = raw_cycle_start
+        overlapping_prior_ends = [
+            inc.period_end
+            for inc in prior_incomes
+            if inc.period_start
+            and inc.period_end
+            and inc.period_start < raw_cycle_start
+            and raw_cycle_start <= inc.period_end < effective_end
+        ]
+        if overlapping_prior_ends:
+            trimmed_start = max(overlapping_prior_ends) + timedelta(days=1)
+            if trimmed_start <= effective_end:
+                expense_cycle_start = trimmed_start
+
+        if covering_today or matched_incomes:
+            cycle_label = f"{expense_cycle_start.strftime('%b %d')} – {cycle_end.strftime('%b %d')}"
+        else:
+            cycle_label = today.strftime("%B %Y")
+
+    if expense_cycle_start and effective_end:
+        cycle_txs = []
+        prior_txs = []
+        for t in all_transactions:
+            d = _parse_row_date(t.get("date"))
+            if d is None or (expense_cycle_start <= d <= effective_end):
+                if d is not None:
+                    cycle_txs.append(t)
+            elif d < expense_cycle_start:
+                prior_txs.append(t)
+
+        cycle_subs = []
+        prior_subs = []
+        for p in all_paid_subs:
+            d = _parse_row_date(p.get("due_date"))
+            if d is not None and expense_cycle_start <= d <= effective_end:
+                cycle_subs.append(p)
+            elif d is not None and d < expense_cycle_start:
+                prior_subs.append(p)
+    else:
+        cycle_txs = all_transactions
+        prior_txs = []
+        cycle_subs = all_paid_subs
+        prior_subs = []
 
     total_income = sum((Decimal(str(inc.amount or 0)) for inc in matched_incomes), Decimal('0'))
-    transaction_spending = sum((Decimal(str(t.get("amount", 0))) for t in transactions), Decimal('0'))
-    subscription_spending = sum((Decimal(str(p.get("amount", 0))) for p in subscription_payments), Decimal('0'))
+    transaction_spending = sum((Decimal(str(t.get("amount", 0))) for t in cycle_txs), Decimal('0'))
+    subscription_spending = sum((Decimal(str(p.get("amount", 0))) for p in cycle_subs), Decimal('0'))
     total_spent = transaction_spending + subscription_spending
-    remaining = total_income - total_spent
+
+    prior_income_total = sum((Decimal(str(inc.amount or 0)) for inc in prior_incomes), Decimal('0'))
+    prior_tx_spending = sum((Decimal(str(t.get("amount", 0))) for t in prior_txs), Decimal('0'))
+    prior_sub_spending = sum((Decimal(str(p.get("amount", 0))) for p in prior_subs), Decimal('0'))
+    carryover = prior_income_total - (prior_tx_spending + prior_sub_spending)
+
+    cycle_net = total_income - total_spent
+    available_funds = total_income + carryover
+    remaining = available_funds - total_spent
+    pct_base = available_funds if available_funds > 0 else total_income
 
     return {
         "total_income": float(total_income),
+        "carryover": float(carryover),
+        "available_funds": float(available_funds),
         "total_spent": float(total_spent),
+        "cycle_net": float(cycle_net),
         "remaining": float(remaining),
-        "percent_remaining": float(round((remaining / total_income) * 100, 1)) if total_income > 0 else 0,
+        "percent_remaining": float(round((remaining / pct_base) * 100, 1)) if pct_base > 0 else 0,
         "is_negative": remaining < 0,
         "cycle_label": cycle_label,
-        "cycle_start": cycle_start.isoformat() if cycle_start else None,
-        "cycle_end": cycle_end.isoformat() if cycle_end else None,
+        "cycle_start": expense_cycle_start.isoformat() if expense_cycle_start else None,
+        "cycle_end": effective_end.isoformat() if effective_end else None,
     }
 
 
