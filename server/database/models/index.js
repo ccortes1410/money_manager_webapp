@@ -5,6 +5,7 @@ const Budget = require('./budget');
 const Subscription = require('./subscription');
 const SubscriptionPayment = require('./subscriptionPayment');
 const Income = require('./income');
+const SavingsGoal = require('./savingsGoal');
 const SharedBudget = require('./sharedBudget');
 const SharedBudgetMember = require('./sharedBudgetMember');
 const SharedBudgetInvite = require('./sharedBudgetInvite');
@@ -26,6 +27,7 @@ Subscription.hasMany(SubscriptionPayment, { foreignKey: 'subscription_id', as: '
 SubscriptionPayment.belongsTo(Subscription, { foreignKey: 'subscription_id', as: 'subscription' });
 
 Income.belongsTo(User, { foreignKey: 'user_id' });
+SavingsGoal.belongsTo(User, { foreignKey: 'user_id' });
 
 SharedBudget.belongsTo(User, { foreignKey: 'created_by_id', as: 'creator' });
 SharedBudget.hasMany(SharedBudgetMember, { foreignKey: 'shared_budget_id', as: 'members' });
@@ -68,6 +70,7 @@ module.exports = {
     Subscription,
     SubscriptionPayment,
     Income,
+    SavingsGoal,
     SharedBudget,
     SharedBudgetMember,
     SharedBudgetInvite,

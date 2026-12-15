@@ -8,7 +8,9 @@ const IncomeCard = ({ income = {}, period }) => {
         total_income = 0,
         total_spent = 0,
         remaining = 0,
+        cycle_label = '',
     } = income;
+    const cardTitle = cycle_label ? `Income (${cycle_label})` : `Income (${period})`;
 
     const isNegative = remaining < 0;
 
@@ -26,13 +28,13 @@ const IncomeCard = ({ income = {}, period }) => {
         return (
             <div className="card-inner">
                 <div className="dashboard-card-title-row">
-                    <h3>Income ({period})</h3>
+                    <h3>{cardTitle}</h3>
                     <Link to="/income" className="dashboard-card-link">
                         Details →
                     </Link>
                 </div>
                 <div className="no-data-container">
-                    <p className="no-data">No income for this period.</p>
+                    <p className="no-data">No active income for this cycle.</p>
                     <Link to="/income" className="dashboard-empty-link">
                         + Add income
                     </Link>
@@ -44,7 +46,7 @@ const IncomeCard = ({ income = {}, period }) => {
     return (
         <div className="card-inner">
             <div className="dashboard-card-title-row">
-                <h3>Income ({period})</h3>
+                <h3>{cardTitle}</h3>
                 <Link to="/income" className="dashboard-card-link">
                     Details →
                 </Link>

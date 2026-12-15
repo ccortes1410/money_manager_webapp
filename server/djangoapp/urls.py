@@ -25,6 +25,7 @@ from .views import (
     budgets_views,
     subscriptions_views,
     incomes_views,
+    goals_views,
     friendship_views,
     shared_budget_views,   
 )
@@ -245,6 +246,38 @@ urlpatterns = [
         route='incomes/<int:income_id>/update',
         view=incomes_views.income_update,
         name='income_update'
+    ),
+    path(
+        route='incomes/<int:income_id>/toggle-recurring',
+        view=incomes_views.income_toggle_recurring,
+        name='income_toggle_recurring'
+    ),
+
+    # Savings Goals
+    path(
+        route='goals',
+        view=goals_views.get_goals,
+        name='get_goals'
+    ),
+    path(
+        route='goals/create',
+        view=goals_views.goal_create,
+        name='goal_create'
+    ),
+    path(
+        route='goals/<int:goal_id>/update',
+        view=goals_views.goal_update,
+        name='goal_update'
+    ),
+    path(
+        route='goals/<int:goal_id>/contribute',
+        view=goals_views.goal_contribute,
+        name='goal_contribute'
+    ),
+    path(
+        route='goals/<int:goal_id>/delete',
+        view=goals_views.goal_delete,
+        name='goal_delete'
     ),
 
     # Friends

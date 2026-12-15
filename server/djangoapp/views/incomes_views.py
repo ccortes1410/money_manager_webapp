@@ -5,12 +5,97 @@ import logging
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from datetime import date, timedelta
+from dateutil.relativedelta import relativedelta
 
 from ..restapi import get_request, post_request, patch_request, delete_request
 from ..services.date_filter import get_date_bounds
-from ..services.api_adapters import income_from_row
+from ..services.api_adapters import income_from_row, transaction_from_row
 
 logger = logging.getLogger(__name__)
+VALID_INCOME_RECURRENCES = ("weekly", "biweekly", "monthly", "yearly")
+
+
+def calculate_next_income_period(period_end, recurrence):
+    """Calculate the next (period_start, period_end) pair following period_end."""
+    next_start = period_end + timedelta(days=1)
+    if recurrence == "weekly":
+        next_end = next_start + timedelta(days=6)
+    elif recurrence == "biweekly":
+        next_end = next_start + timedelta(days=13)
+    elif recurrence == "yearly":
+        next_end = next_start + relativedelta(years=1) - timedelta(days=1)
+    else:
+        # Default to monthly
+        next_end = next_start + relativedelta(months=1) - timedelta(days=1)
+    return next_start, next_end
+
+
+def rollover_recurring_incomes(user, today=None):
+    """
+    Auto-generate successor income records for recurring incomes whose period_end
+    has passed, handing off is_recurring=True to the current active cycle.
+    """
+    if today is None:
+        today = date.today()
+
+    rows = get_request("incomes/", user_id=user.id) or []
+    all_incomes = [income_from_row(r) for r in rows]
+
+    existing_ranges_by_source = {}
+    for inc in all_incomes:
+        if inc.period_start and inc.period_end:
+            src_key = (inc.source or "").strip().lower()
+            existing_ranges_by_source.setdefault(src_key, []).append(
+                (inc.period_start, inc.period_end)
+            )
+
+    created = []
+    for inc in all_incomes:
+        if not inc.is_recurring or not inc.period_end or inc.period_end >= today:
+            continue
+
+        rec = inc.recurrence if inc.recurrence in VALID_INCOME_RECURRENCES else "monthly"
+        src_key = (inc.source or "").strip().lower()
+        next_start, next_end = calculate_next_income_period(inc.period_end, rec)
+        guard = 0
+        rolled_any = False
+
+        while next_start <= today and guard < 120:
+            guard += 1
+            is_current_cycle = next_end >= today
+            already_covered = any(
+                s <= next_end and e >= next_start
+                for (s, e) in existing_ranges_by_source.get(src_key, [])
+            )
+
+            if not already_covered:
+                new_row = post_request("incomes/", {
+                    "user_id": inc.user_id,
+                    "amount": str(inc.amount),
+                    "source": inc.source,
+                    "date_received": next_start.isoformat(),
+                    "period_start": next_start.isoformat(),
+                    "period_end": next_end.isoformat(),
+                    "is_recurring": is_current_cycle,
+                    "recurrence": rec,
+                })
+                if new_row and not (isinstance(new_row, dict) and "error" in new_row):
+                    existing_ranges_by_source.setdefault(src_key, []).append(
+                        (next_start, next_end)
+                    )
+                    created.append(income_from_row(new_row))
+                    rolled_any = True
+            else:
+                rolled_any = True
+
+            if is_current_cycle:
+                break
+            next_start, next_end = calculate_next_income_period(next_end, rec)
+
+        if rolled_any:
+            patch_request(f"incomes/{inc.id}/", {"is_recurring": False})
+
+    return created
 
 def _iso_date(dt):
     """Normalize a datetime or date into a plain YYYY-MM-DD string."""
@@ -18,36 +103,79 @@ def _iso_date(dt):
 
 
 def get_income_data(user, period):
-    """Get income vs spending for dashboard."""
-    start, end = get_date_bounds(period)
+    """
+    Get income vs spending for the Dashboard.
+    - For 'daily', 'weekly', and 'monthly', reflects the user's currently active
+      income cycle (period_start <= today <= period_end, falling back to the
+      current calendar month) and subtracts ONLY expenses within that exact cycle,
+      preventing rolling 30-day windows from double-counting two monthly paychecks
+      or dropping early-cycle expenses.
+    - For 'yearly', uses the current calendar year (Jan 1 - Dec 31).
+    - For 'total', uses all-time incomes minus all-time expenses (account balance).
+    """
+    from django.utils import timezone as dj_tz
 
-    # Get income for the period
-    income_params = {"user_id": user.id}
-    if start and end:
-        income_params["period_start__lte"] = _iso_date(end)
-        income_params["period_end__gte"] = _iso_date(start)
-    incomes = get_request("incomes/", **income_params) or []
+    today = dj_tz.now().date()
+    all_rows = get_request("incomes/", user_id=user.id) or []
+    all_incomes = [income_from_row(r) for r in all_rows]
 
-    # Get all spending (transactions + subscriptions payments)
+    if period == "total":
+        cycle_start = None
+        cycle_end = None
+        matched_incomes = all_incomes
+        cycle_label = "All Time"
+    elif period == "yearly":
+        cycle_start = date(today.year, 1, 1)
+        cycle_end = date(today.year, 12, 31)
+        matched_incomes = [
+            inc for inc in all_incomes
+            if inc.period_start and cycle_start <= inc.period_start <= cycle_end
+        ]
+        cycle_label = str(today.year)
+    else:
+        covering_today = [
+            inc for inc in all_incomes
+            if inc.period_start and inc.period_end and inc.period_start <= today <= inc.period_end
+        ]
+        if covering_today:
+            cycle_start = min(inc.period_start for inc in covering_today)
+            cycle_end = max(inc.period_end for inc in covering_today)
+            matched_incomes = [
+                inc for inc in all_incomes
+                if inc.period_start and inc.period_end
+                and inc.period_start >= cycle_start and inc.period_end <= cycle_end
+            ]
+            cycle_label = f"{cycle_start.strftime('%b %d')} – {cycle_end.strftime('%b %d')}"
+        else:
+            cycle_start = date(today.year, today.month, 1)
+            if today.month == 12:
+                cycle_end = date(today.year + 1, 1, 1) - timedelta(days=1)
+            else:
+                cycle_end = date(today.year, today.month + 1, 1) - timedelta(days=1)
+            matched_incomes = [
+                inc for inc in all_incomes
+                if (inc.period_start and inc.period_end and inc.period_start >= cycle_start and inc.period_end <= cycle_end)
+                or (inc.date_received and cycle_start <= inc.date_received <= cycle_end)
+            ]
+            cycle_label = today.strftime("%B %Y")
+
     transaction_params = {"user_id": user.id}
-    if start and end:
-        transaction_params["date__gte"] = _iso_date(start)
-        transaction_params["date__lte"] = _iso_date(end)
-    transactions = get_request("transactions/", **transaction_params) or []
-
     subscription_payment_params = {"user_id": user.id}
-    if start and end:
-        subscription_payment_params["due_date__gte"] = _iso_date(start)
-        subscription_payment_params["due_date__lte"] = _iso_date(end)
+    if cycle_start and cycle_end:
+        transaction_params["date__gte"] = cycle_start.isoformat()
+        transaction_params["date__lte"] = cycle_end.isoformat()
+        subscription_payment_params["due_date__gte"] = cycle_start.isoformat()
+        subscription_payment_params["due_date__lte"] = cycle_end.isoformat()
+
+    transactions = get_request("transactions/", **transaction_params) or []
     subscription_payments = [
         p for p in (get_request("subscription-payments/", **subscription_payment_params) or [])
         if p.get("is_paid", True)
     ]
 
-    # Calculate totals
-    total_income = sum((Decimal(str(i.get("amount", 0))) for i in incomes), Decimal('0'))
-    transaction_spending = sum((Decimal(str(t["amount"])) for t in transactions), Decimal('0'))
-    subscription_spending = sum((Decimal(str(p["amount"])) for p in subscription_payments), Decimal('0'))
+    total_income = sum((Decimal(str(inc.amount or 0)) for inc in matched_incomes), Decimal('0'))
+    transaction_spending = sum((Decimal(str(t.get("amount", 0))) for t in transactions), Decimal('0'))
+    subscription_spending = sum((Decimal(str(p.get("amount", 0))) for p in subscription_payments), Decimal('0'))
     total_spent = transaction_spending + subscription_spending
     remaining = total_income - total_spent
 
@@ -55,8 +183,11 @@ def get_income_data(user, period):
         "total_income": float(total_income),
         "total_spent": float(total_spent),
         "remaining": float(remaining),
-        "percent_remaining": round((remaining / total_income) * 100, 1) if total_income > 0 else 0,
-        "is_negative": remaining < 0
+        "percent_remaining": float(round((remaining / total_income) * 100, 1)) if total_income > 0 else 0,
+        "is_negative": remaining < 0,
+        "cycle_label": cycle_label,
+        "cycle_start": cycle_start.isoformat() if cycle_start else None,
+        "cycle_end": cycle_end.isoformat() if cycle_end else None,
     }
 
 
@@ -79,6 +210,11 @@ def get_incomes(request):
         except Exception:
             pass
 
+        try:
+            rollover_recurring_incomes(request.user)
+        except Exception as roll_err:
+            logger.warning(f"Recurring income rollover warning: {roll_err}")
+
         rows = get_request("incomes/", user_id=request.user.id) or []
         incomes = [income_from_row(r) for r in rows]
         incomes.sort(key=lambda i: i.date_received, reverse=True)
@@ -99,6 +235,44 @@ def get_incomes(request):
         percent_remaining = round((remaining / total_income) * 100, 1) if total_income > 0 else 0
         is_negative = remaining < 0
 
+        # Current calendar month breakdown
+        today = date.today()
+        month_start = date(today.year, today.month, 1)
+        if today.month == 12:
+            month_end = date(today.year + 1, 1, 1) - timedelta(days=1)
+        else:
+            month_end = date(today.year, today.month + 1, 1) - timedelta(days=1)
+        m_start_iso = month_start.isoformat()
+        m_end_iso = month_end.isoformat()
+
+        month_income = sum(
+            (
+                Decimal(str(i.amount))
+                for i in incomes
+                if i.period_start and i.period_end and i.period_start <= month_end and i.period_end >= month_start
+            ),
+            Decimal('0'),
+        )
+        month_tx_spent = sum(
+            (
+                Decimal(str(t["amount"]))
+                for t in transactions_rows
+                if m_start_iso <= str(t.get("date") or "").split("T")[0] <= m_end_iso
+            ),
+            Decimal('0'),
+        )
+        month_sub_spent = sum(
+            (
+                Decimal(str(p["amount"]))
+                for p in subscription_payment_rows
+                if m_start_iso <= str(p.get("due_date") or "").split("T")[0] <= m_end_iso
+            ),
+            Decimal('0'),
+        )
+        month_spent = month_tx_spent + month_sub_spent
+        month_remaining = month_income - month_spent
+        month_pct_rem = round((month_remaining / month_income) * 100, 1) if month_income > 0 else 0
+
         summary = {
             "total_income": float(total_income),
             "total_spent": float(total_spent),
@@ -107,6 +281,15 @@ def get_incomes(request):
             "remaining": float(remaining),
             "percent_remaining": percent_remaining,
             "is_negative": is_negative,
+            "this_month": {
+                "income": float(month_income),
+                "spent": float(month_spent),
+                "transaction_spent": float(month_tx_spent),
+                "subscription_spent": float(month_sub_spent),
+                "remaining": float(month_remaining),
+                "percent_remaining": float(month_pct_rem),
+                "is_negative": month_remaining < 0,
+            },
         }
 
         # Calculate income by source (all time)
@@ -124,9 +307,11 @@ def get_incomes(request):
                 "id": inc.id,
                 "amount": float(inc.amount),
                 "source": inc.source,
-                "date_received": inc.date_received,
-                "period_start": inc.period_start,
-                "period_end": inc.period_end or None,
+                "date_received": inc.date_received.isoformat() if hasattr(inc.date_received, "isoformat") else inc.date_received,
+                "period_start": inc.period_start.isoformat() if hasattr(inc.period_start, "isoformat") else inc.period_start,
+                "period_end": inc.period_end.isoformat() if hasattr(inc.period_end, "isoformat") else (inc.period_end or None),
+                "is_recurring": bool(inc.is_recurring),
+                "recurrence": inc.recurrence,
             })
 
         return JsonResponse({
@@ -314,14 +499,23 @@ def income_create(request):
     if data["period_end"] < data["period_start"]:
         return JsonResponse({"error": "Period end cannot be before period start"}, status=400)
 
+    is_recurring = bool(data.get("is_recurring", False))
+    recurrence = (data.get("recurrence") or "").strip().lower() or None
+    if is_recurring and recurrence not in VALID_INCOME_RECURRENCES:
+        recurrence = "monthly"
+    elif not is_recurring and recurrence not in VALID_INCOME_RECURRENCES:
+        recurrence = None
+
     # Create via API
     row = post_request("incomes/", {
         "user_id": request.user.id,
-        "amount": data["amount"],
+        "amount": str(data["amount"]),
         "source": data["source"],
         "date_received": data["date_received"],
         "period_start": data["period_start"],
         "period_end": data["period_end"],
+        "is_recurring": is_recurring,
+        "recurrence": recurrence,
     })
 
     if not row:
@@ -329,17 +523,15 @@ def income_create(request):
             {"error": "Failed to create income"}, status=500
         )
 
-    # Get updated summary
-    summary = get_request("incomes/summary/", user_id=request.user.id) or {}
-
     return JsonResponse({
         "message": "Income created successfully",
         "income": {
             "id": row["id"],
             "amount": float(row["amount"]),
             "source": row["source"],
+            "is_recurring": bool(row.get("is_recurring", is_recurring)),
+            "recurrence": row.get("recurrence", recurrence),
         },
-        "summary": summary,
     }, status=201)
 
 
@@ -368,11 +560,24 @@ def income_update(request, income_id):
             )
         
 
-        allowed_fields = ["amount", "source", "date_received", "period_start", "period_end"]
+        allowed_fields = [
+            "amount", "source", "date_received", "period_start", "period_end",
+            "is_recurring", "recurrence",
+        ]
         payload = {}
         for field in allowed_fields:
             if field in data:
-                payload[field] = data[field]
+                if field == "amount":
+                    payload[field] = str(data[field])
+                elif field == "is_recurring":
+                    payload[field] = bool(data[field])
+                elif field == "recurrence":
+                    rec_val = (data.get("recurrence") or "").strip().lower()
+                    payload[field] = rec_val if rec_val in VALID_INCOME_RECURRENCES else None
+                else:
+                    payload[field] = data[field]
+        if payload.get("is_recurring") and not (payload.get("recurrence") or income_row.get("recurrence")):
+            payload["recurrence"] = "monthly"
 
         if not payload:
             return JsonResponse(
@@ -402,13 +607,9 @@ def income_update(request, income_id):
                 {"error": "Failed to update income"}, status=500
             )
 
-        # Get updated summary
-        summary = get_request("incomes/summary/", user_id=request.user.id) or {}
-
         return JsonResponse({
             "message": "Income updated successfully",
             "income": updated,
-            "summary": summary,
             "user": {
                 "id": request.user.id,
                 "username": request.user.username,
@@ -457,16 +658,47 @@ def income_delete(request):
         if result is not None:
             deleted_count += 1
 
-    # Get updated summary
-    summary = get_request("incomes/summary/", user_id=request.user.id) or {}
-
     return JsonResponse({
         "message": f"Deleted {deleted_count} income record(s).",
         "deleted_count": deleted_count,
-        "summary": summary,
         "user": {
             "id": request.user.id,
             "username": request.user.username,
             "is_authenticated": request.user.is_authenticated
         }
+    })
+
+
+@csrf_exempt
+def income_toggle_recurring(request, income_id):
+    """PATCH toggle recurring status of an income record."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Unauthorized"}, status=401)
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method Not Allowed"}, status=405)
+
+    income_row = get_request(f"incomes/{income_id}/")
+    if not income_row or income_row.get("user_id") != request.user.id:
+        return JsonResponse({"error": "Income not found"}, status=404)
+
+    try:
+        data = json.loads(request.body or b"{}")
+    except json.JSONDecodeError:
+        data = {}
+
+    next_recurring = bool(data.get("is_recurring", not bool(income_row.get("is_recurring", False))))
+    rec = (data.get("recurrence") or income_row.get("recurrence") or "monthly").strip().lower()
+    if rec not in VALID_INCOME_RECURRENCES:
+        rec = "monthly"
+
+    updated = patch_request(f"incomes/{income_id}/", {
+        "is_recurring": next_recurring,
+        "recurrence": rec if next_recurring else income_row.get("recurrence"),
+    })
+    if not updated:
+        return JsonResponse({"error": "Failed to toggle recurring income"}, status=500)
+
+    return JsonResponse({
+        "message": "Income recurring status updated",
+        "income": updated,
     })

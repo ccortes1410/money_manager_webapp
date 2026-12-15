@@ -19,6 +19,7 @@ const ResetPassword = lazy(() => import("./components/Auth/ResetPassword"));
 const Dashboard = lazy(() => import("./components/Dashboard/Dashboard"));
 const Transactions = lazy(() => import("./components/Transactions/Transactions"));
 const Budgets = lazy(() => import("./components/Budgets/Budgets"));
+const Goals = lazy(() => import("./components/Goals/Goals"));
 const Subscriptions = lazy(() => import("./components/Subscriptions/Subscriptions"));
 const Income = lazy(() => import("./components/Income/Income"));
 const Friends = lazy(() => import("./components/Friends/Friends"));
@@ -93,6 +94,13 @@ function App() {
                                         <ProtectedRoute>
                                             <div className="app-container">
                                                 <Budgets />
+                                            </div>
+                                        </ProtectedRoute>
+                                    } />
+                                    <Route path="/goals" element={
+                                        <ProtectedRoute>
+                                            <div className="app-container">
+                                                <Goals />
                                             </div>
                                         </ProtectedRoute>
                                     } />

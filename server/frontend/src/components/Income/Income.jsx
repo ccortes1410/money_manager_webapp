@@ -175,6 +175,42 @@ const Income = () => {
         setShowModal(true);
     };
 
+    const handleToggleRecurring = async (inc) => {
+        try {
+            const nextState = !inc.is_recurring;
+            const res = await apiFetch(`${income_url}/${inc.id}/toggle-recurring`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    is_recurring: nextState,
+                    recurrence: inc.recurrence || 'monthly',
+                }),
+            });
+            if (res.ok) {
+                setIncome((prev) =>
+                    prev.map((item) =>
+                        item.id === inc.id
+                            ? {
+                                  ...item,
+                                  is_recurring: nextState,
+                                  recurrence: item.recurrence || 'monthly',
+                              }
+                            : item
+                    )
+                );
+                toast.info(
+                    nextState
+                        ? `Set ${inc.source} to repeat ${inc.recurrence || 'monthly'}`
+                        : `Stopped repeating ${inc.source}`
+                );
+            } else {
+                toast.error('Failed to update recurring status');
+            }
+        } catch (err) {
+            console.error('Error toggling recurring income:', err);
+            toast.error('Something went wrong');
+        }
+    };
+
     const sources = useMemo(() => {
         return bySource.map(item => item.source);
     }, [bySource]);
@@ -619,7 +655,14 @@ const Income = () => {
                                                 />
                                             </td>
                                             <td className="source-col">
-                                                <span className="source-badge">{inc.source}</span>
+                                                <div className="inc-source-cell">
+                                                    <span className="source-badge">{inc.source}</span>
+                                                    {inc.is_recurring && (
+                                                        <span className="inc-recurring-pill">
+                                                            🔄 {inc.recurrence || 'monthly'}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="amount-col">
                                                 {formatMoney(inc.amount)}
@@ -631,6 +674,18 @@ const Income = () => {
                                                 </span>
                                             </td>
                                             <td className="actions-col">
+                                                <button
+                                                    type="button"
+                                                    className={`inc-repeat-btn ${inc.is_recurring ? 'active' : ''}`}
+                                                    onClick={() => handleToggleRecurring(inc)}
+                                                    title={
+                                                        inc.is_recurring
+                                                            ? 'Stop auto-repeating'
+                                                            : 'Auto-repeat this income'
+                                                    }
+                                                >
+                                                    🔄
+                                                </button>
                                                 <button
                                                     className="calendar-btn"
                                                     onClick={() => handleSelectForCalendar(inc)}

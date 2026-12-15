@@ -105,22 +105,40 @@ class IncomeAPITests(BaseTestCase):
         self.assertEqual(data['incomes'][0]['source'], 'Salary')
         self.assertEqual(float(data['incomes'][0]['amount']), 5000.00)
 
-    def test_dashboard_income_summary_includes_income_period_overlapping_window(self):
+    def test_dashboard_income_summary_uses_active_cycle_without_double_counting_prior_month(self):
+        # Active current-month income covering self.today ($1000)
+        cur_start = self.today.replace(day=1)
+        cur_end = (cur_start + timezone.timedelta(days=32)).replace(day=1) - timezone.timedelta(days=1)
+        prev_end = cur_start - timezone.timedelta(days=1)
+        prev_start = prev_end.replace(day=1)
+
         self._seed_income(
-            amount="800.00",
-            period_start=(self.today - timezone.timedelta(days=40)).isoformat(),
-            period_end=(self.today - timezone.timedelta(days=10)).isoformat(),
+            amount="1000.00",
+            period_start=cur_start.isoformat(),
+            period_end=cur_end.isoformat(),
         )
+        # Prior month's income ($1000) -- even though it overlaps the rolling last-30-days window,
+        # it must NOT be double-counted into the active cycle!
         self._seed_income(
-            source="Old income",
-            amount="5000.00",
-            period_start=(self.today - timezone.timedelta(days=60)).isoformat(),
-            period_end=(self.today - timezone.timedelta(days=31)).isoformat(),
+            source="Salary",
+            amount="1000.00",
+            period_start=prev_start.isoformat(),
+            period_end=prev_end.isoformat(),
         )
+        # Expense inside the current active cycle ($250) -> subtracted
+        self.test_api.seed("transactions", {
+            "user_id": self.user1.id,
+            "category": "Food",
+            "amount": "250.00",
+            "date": self.today.isoformat(),
+            "description": "Groceries",
+        })
 
         summary = get_income_data(self.user1, "monthly")
 
-        self.assertEqual(summary["total_income"], 800.0)
+        self.assertEqual(summary["total_income"], 1000.0)
+        self.assertEqual(summary["total_spent"], 250.0)
+        self.assertEqual(summary["remaining"], 750.0)
 
     def test_get_income_endpoint_success(self):
         income = self._seed_income()

@@ -6,6 +6,7 @@ import NotificationBell from '../Notifications/NotificationBell';
 import "../Sidebar/Sidebar.css";
 
 import budgetIcon from '../assets/budget.png';
+import bankIcon from '../assets/bank.png';
 import detailIcon from '../assets/detail.png';
 import logoutIcon from '../assets/salida.png';
 import homeIcon from '../assets/home.png';
@@ -24,6 +25,7 @@ const Sidebar = ({ collapsed, onToggle }) => {
         { path: "/dashboard", label: "Dashboard", icon: homeIcon },
         { path: "/transactions", label: "Transactions", icon: detailIcon },
         { path: "/budgets", label: "Budgets", icon: budgetIcon },
+        { path: "/goals", label: "Savings Goals", icon: bankIcon },
         { path: "/subscriptions", label: "Subscriptions", icon: subscriptionIcon },
         { path: "/income", label: "Income", icon: incomeIcon},
         { path: "/friends", label: "Friends", icon: friendIcon},

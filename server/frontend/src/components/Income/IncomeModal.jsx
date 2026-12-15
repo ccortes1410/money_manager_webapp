@@ -5,13 +5,25 @@ import './Income.css';
 const IncomeModal = ({ income, sources, onClose, onSave }) => {
     const { currency } = useCurrency();
     const getToday = () => new Date().toISOString().split('T')[0];
+    const getMonthBounds = () => {
+        const now = new Date();
+        const start = new Date(now.getFullYear(), now.getMonth(), 1);
+        const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        return {
+            start: start.toISOString().split('T')[0],
+            end: end.toISOString().split('T')[0],
+        };
+    };
 
+    const monthBounds = getMonthBounds();
     const [ formData, setFormData ] = useState({
         amount: '',
         source: '',
         date_received: getToday(),
-        period_start: '',
-        period_end: '',
+        period_start: monthBounds.start,
+        period_end: monthBounds.end,
+        is_recurring: false,
+        recurrence: 'monthly',
     });
 
     const [ errors, setErrors ] = useState({});
@@ -26,6 +38,8 @@ const IncomeModal = ({ income, sources, onClose, onSave }) => {
                 date_received: income.date_received || getToday(),
                 period_start: income.period_start || '',
                 period_end: income.period_end || '',
+                is_recurring: Boolean(income.is_recurring),
+                recurrence: income.recurrence || 'monthly',
             });
         }
     }, [income]);
@@ -76,6 +90,8 @@ const IncomeModal = ({ income, sources, onClose, onSave }) => {
         onSave({
             ...formData,
             amount: parseFloat(formData.amount),
+            is_recurring: Boolean(formData.is_recurring),
+            recurrence: formData.is_recurring ? formData.recurrence || 'monthly' : null,
         });
     };
 
@@ -286,6 +302,47 @@ const IncomeModal = ({ income, sources, onClose, onSave }) => {
                             </span>
                         </div>
                     )}
+
+                    {/* Recurring Income Automation */}
+                    <div className="income-recurring-box">
+                        <label className="income-recurring-toggle">
+                            <input
+                                type="checkbox"
+                                checked={formData.is_recurring}
+                                onChange={(e) =>
+                                    setFormData((prev) => ({
+                                        ...prev,
+                                        is_recurring: e.target.checked,
+                                    }))
+                                }
+                            />
+                            <div className="income-recurring-text">
+                                <span className="income-recurring-title">
+                                    🔄 Auto-repeat this income
+                                </span>
+                                <span className="income-recurring-sub">
+                                    Automatically creates the next cycle when this period ends
+                                </span>
+                            </div>
+                        </label>
+
+                        {formData.is_recurring && (
+                            <div className="income-recurring-freq">
+                                <label htmlFor="income-recurrence">Frequency</label>
+                                <select
+                                    id="income-recurrence"
+                                    name="recurrence"
+                                    value={formData.recurrence}
+                                    onChange={handleChange}
+                                >
+                                    <option value="weekly">Weekly</option>
+                                    <option value="biweekly">Bi-weekly (Every 14 days)</option>
+                                    <option value="monthly">Monthly</option>
+                                    <option value="yearly">Yearly</option>
+                                </select>
+                            </div>
+                        )}
+                    </div>
 
                     {/* Actions */}
                     <div className="income-modal-actions">

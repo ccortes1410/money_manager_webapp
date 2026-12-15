@@ -95,6 +95,24 @@ def income_from_row(row):
         date_received=_parse_date(row["date_received"]),
         period_start=_parse_date(row["period_start"]),
         period_end=_parse_date(row.get("period_end")),
+        is_recurring=bool(row.get("is_recurring", False)),
+        recurrence=row.get("recurrence"),
+    )
+
+
+def savings_goal_from_row(row):
+    return SimpleNamespace(
+        id=row["id"],
+        user_id=row["user_id"],
+        name=row["name"],
+        target_amount=_parse_decimal(row["target_amount"]),
+        current_amount=_parse_decimal(row.get("current_amount", 0)),
+        target_date=_parse_date(row.get("target_date")),
+        icon=row.get("icon") or "🎯",
+        color=row.get("color") or "#22c55e",
+        notes=row.get("notes") or "",
+        is_completed=bool(row.get("is_completed", False)),
+        created_at=_parse_date(row.get("created_at")),
     )
 
 

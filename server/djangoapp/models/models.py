@@ -116,6 +116,13 @@ class SubscriptionPayment(models.Model):
     
 
 class Income(models.Model):
+    RECURRENCE_CHOICES = [
+        ('weekly', 'Weekly'),
+        ('biweekly', 'Bi-weekly'),
+        ('monthly', 'Monthly'),
+        ('yearly', 'Yearly'),
+    ]
+
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey('auth.User', on_delete=models.CASCADE)
     amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
@@ -123,6 +130,13 @@ class Income(models.Model):
     date_received = models.DateField()
     period_start = models.DateField()
     period_end = models.DateField()
+    is_recurring = models.BooleanField(default=False)
+    recurrence = models.CharField(
+        max_length=15,
+        choices=RECURRENCE_CHOICES,
+        null=True,
+        blank=True,
+    )
 
     def clean(self):
         if self.period_end < self.period_start:
@@ -130,6 +144,26 @@ class Income(models.Model):
         
     def __str__(self):
         return f"Income {self.id}: {self.amount} from {self.source} on {self.date_received} by {self.user.username}"
+
+
+class SavingsGoal(models.Model):
+    id = models.AutoField(primary_key=True)
+    user = models.ForeignKey('auth.User', on_delete=models.CASCADE, related_name='savings_goals')
+    name = models.CharField(max_length=120)
+    target_amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    current_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)])
+    target_date = models.DateField(null=True, blank=True)
+    icon = models.CharField(max_length=16, default='🎯')
+    color = models.CharField(max_length=20, default='#22c55e')
+    notes = models.CharField(max_length=255, blank=True, default='')
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['is_completed', '-created_at']
+
+    def __str__(self):
+        return f"Goal {self.name} ({self.current_amount}/{self.target_amount}) by {self.user.username}"
     
 
 class SharedBudget(models.Model):

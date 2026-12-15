@@ -9,7 +9,9 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
 
     const periodSpent = Number(kpis.period_spent ?? 0);
     const totalIncome = Number(income.total_income ?? 0);
-    const netCashFlow = Number(kpis.net_cash_flow ?? totalIncome - periodSpent);
+    const incomeSpent = Number(kpis.income_spent ?? income.total_spent ?? periodSpent);
+    const netCashFlow = Number(kpis.net_cash_flow ?? totalIncome - incomeSpent);
+    const cycleLabel = kpis.cycle_label || income.cycle_label || '';
     const savingsRate = kpis.savings_rate;
     const dailyAvg = Number(kpis.daily_average_spend ?? 0);
     const topCategory = kpis.top_category;
@@ -54,14 +56,16 @@ const DashboardKPIs = ({ kpis = {}, comparison = {}, income = {} }) => {
             {/* 2. Net Cash Flow */}
             <div className="dashboard-kpi-card">
                 <div className="kpi-top-row">
-                    <span className="kpi-label">Net Cash Flow</span>
+                    <span className="kpi-label">
+                        Net Cash Flow{cycleLabel ? ` (${cycleLabel})` : ''}
+                    </span>
                     <span className={`kpi-dot ${netCashFlow >= 0 ? 'positive' : 'negative'}`} />
                 </div>
                 <div className={`kpi-value ${netCashFlow >= 0 ? 'positive' : 'negative'}`}>
                     {netCashFlow >= 0 ? '+' : '-'}{formatMoney(Math.abs(netCashFlow))}
                 </div>
                 <div className="kpi-subtext">
-                    Income {formatMoney(totalIncome)} − Spent {formatMoney(periodSpent)}
+                    Income {formatMoney(totalIncome)} − Spent {formatMoney(incomeSpent)}
                 </div>
             </div>
 

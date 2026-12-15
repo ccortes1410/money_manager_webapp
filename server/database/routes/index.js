@@ -12,6 +12,7 @@ router.use('/subscriptions', buildCrudRouter(db.Subscription, {
 }));
 router.use('/subscription-payments', buildCrudRouter(db.SubscriptionPayment));
 router.use('/incomes', buildCrudRouter(db.Income));
+router.use('/savings-goals', buildCrudRouter(db.SavingsGoal));
 router.use('/shared-budgets', buildCrudRouter(db.SharedBudget, {
     include : [{ model: db.SharedBudgetMember, as: 'members' }],
 }));

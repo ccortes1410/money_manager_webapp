@@ -9,6 +9,8 @@ const Income = sequelize.define('Income', {
     date_received: { type: DataTypes.DATEONLY, allowNull: false },
     period_start: { type: DataTypes.DATEONLY, allowNull: false },
     period_end: { type: DataTypes.DATEONLY, allowNull: false },
+    is_recurring: { type: DataTypes.BOOLEAN, defaultValue: false },
+    recurrence: { type: DataTypes.STRING(15), allowNull: true },
 }, {
     tableName: 'djangoapp_income',
     timestamps: false,

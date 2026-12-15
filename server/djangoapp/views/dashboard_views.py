@@ -10,7 +10,7 @@ from django.utils import timezone
 from collections import defaultdict
 
 from .budgets_views import get_budgets_data
-from .incomes_views import get_income_data
+from .incomes_views import get_income_data, rollover_recurring_incomes
 
 from ..restapi import get_request, post_request, patch_request, delete_request
 from ..services.date_filter import get_date_bounds, get_period_label, get_period_display_dates
@@ -209,7 +209,7 @@ def compute_spending_by_category(user, period: str):
 
     # Pre-fetch active subscriptions once to avoid N+1 API requests
     active_subs = get_request("subscriptions/", user_id=user.id, status="active") or []
-    active_subs_by_id = {s["id"]: s for s in active_subs if s.get("id") is not None}
+    subs_by_id = {s["id"]: s for s in active_subs if s.get("id") is not None}
 
     # Process subscription payments by category
     for p in subscription_payments:
@@ -219,7 +219,7 @@ def compute_spending_by_category(user, period: str):
         if not subscription_id:
             continue
 
-        subscription_row = active_subs_by_id.get(subscription_id)
+        subscription_row = subs_by_id.get(subscription_id)
         if not subscription_row:
             continue
 
@@ -258,10 +258,13 @@ def _compute_period_comparison_and_kpis(user, period, categories, income):
     today = timezone.now().date()
     start, end = get_date_bounds(period)
     current_spent = round(float(categories.get("total", 0) or 0), 2)
+
+    # Match Net Cash Flow and Savings Rate strictly to the same cycle as income
     total_income = round(float(income.get("total_income", 0) or 0), 2)
-    net_cash_flow = round(total_income - current_spent, 2)
+    income_spent = round(float(income.get("total_spent", 0) or 0), 2)
+    net_cash_flow = round(total_income - income_spent, 2)
     savings_rate = (
-        round(((total_income - current_spent) / total_income) * 100, 1)
+        round(((total_income - income_spent) / total_income) * 100, 1)
         if total_income > 0
         else None
     )
@@ -287,7 +290,7 @@ def _compute_period_comparison_and_kpis(user, period, categories, income):
             date__lte=prev_end.isoformat(),
         ) or []
         active_subs = get_request("subscriptions/", user_id=user.id, status="active") or []
-        active_sub_ids = {s["id"] for s in active_subs if s.get("id") is not None}
+        sub_ids = {s["id"] for s in active_subs if s.get("id") is not None}
         prev_payments = [
             p
             for p in (
@@ -300,7 +303,7 @@ def _compute_period_comparison_and_kpis(user, period, categories, income):
                 or []
             )
             if p.get("is_paid", True)
-            and (p.get("subscription_id") or p.get("subscription")) in active_sub_ids
+            and (p.get("subscription_id") or p.get("subscription")) in sub_ids
         ]
 
         prev_tx_sum = sum(float(t.get("amount", 0) or 0) for t in prev_txs)
@@ -342,10 +345,12 @@ def _compute_period_comparison_and_kpis(user, period, categories, income):
         },
         {
             "period_spent": current_spent,
+            "income_spent": income_spent,
             "net_cash_flow": net_cash_flow,
             "savings_rate": savings_rate,
             "daily_average_spend": daily_average_spend,
             "top_category": top_category,
+            "cycle_label": income.get("cycle_label"),
         },
     )
 
@@ -473,7 +478,11 @@ def dashboard(request):
                 pass
             budgets = get_budgets_data(request.user, period)
 
-            # Get income data (already API-based via local view)
+            # Get income data (roll over any expired recurring paychecks first)
+            try:
+                rollover_recurring_incomes(request.user)
+            except Exception:
+                pass
             income = get_income_data(request.user, period)
 
             comparison, kpis = _compute_period_comparison_and_kpis(
