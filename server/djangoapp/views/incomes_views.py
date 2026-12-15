@@ -159,6 +159,20 @@ def get_income_data(user, period):
             ]
             cycle_label = today.strftime("%B %Y")
 
+            # If no income started/was received this calendar month yet, fall back to the single
+            # most recent income whose period ended earlier this month (e.g. Nov 15 - Dec 14 on Dec 15)
+            if not matched_incomes:
+                recent_in_month = [
+                    inc for inc in all_incomes
+                    if inc.period_start and inc.period_end and cycle_start <= inc.period_end <= cycle_end
+                ]
+                if recent_in_month:
+                    latest_inc = max(recent_in_month, key=lambda i: i.period_end)
+                    cycle_start = latest_inc.period_start
+                    cycle_end = latest_inc.period_end
+                    matched_incomes = [latest_inc]
+                    cycle_label = f"{cycle_start.strftime('%b %d')} – {cycle_end.strftime('%b %d')}"
+
     transaction_params = {"user_id": user.id}
     subscription_payment_params = {"user_id": user.id}
     if cycle_start and cycle_end:
@@ -217,7 +231,7 @@ def get_incomes(request):
 
         rows = get_request("incomes/", user_id=request.user.id) or []
         incomes = [income_from_row(r) for r in rows]
-        incomes.sort(key=lambda i: i.date_received, reverse=True)
+        incomes.sort(key=lambda i: i.date_received or date.min, reverse=True)
 
         # Get all transactions and paid subscription payments for the user (for summary calculation)
         transactions_rows = get_request("transactions/", user_id=request.user.id) or []
@@ -232,7 +246,7 @@ def get_incomes(request):
         total_subscription_spent = sum((Decimal(str(p["amount"])) for p in subscription_payment_rows), Decimal('0'))
         total_spent = total_transaction_spent + total_subscription_spent
         remaining = total_income - total_spent
-        percent_remaining = round((remaining / total_income) * 100, 1) if total_income > 0 else 0
+        percent_remaining = float(round((remaining / total_income) * 100, 1)) if total_income > 0 else 0.0
         is_negative = remaining < 0
 
         # Current calendar month breakdown

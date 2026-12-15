@@ -135,7 +135,59 @@ def _normalize_orm_field_and_value(model, key, value):
     return target_key, value
 
 
-def _orm_fallback(method, endpoint, data=None, params=None):
+def _heal_missing_phase4_schema_if_needed(resource, err):
+    """
+    Auto-heal TiDB/MySQL schema if Phase 4 columns (djangoapp_income.is_recurring / recurrence)
+    or table (djangoapp_savingsgoal) have not been migrated yet on the target database.
+    Returns True if schema DDL was applied and the caller should retry once.
+    """
+    err_str = str(err)
+    is_missing_col = "1054" in err_str or "Unknown column" in err_str or "no such column" in err_str
+    is_missing_tbl = "1146" in err_str or "doesn't exist" in err_str or "no such table" in err_str
+
+    if resource == "incomes" and is_missing_col:
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW COLUMNS FROM `djangoapp_income`")
+            cols = {row[0] for row in cursor.fetchall()}
+            if "is_recurring" not in cols:
+                cursor.execute(
+                    "ALTER TABLE `djangoapp_income` ADD COLUMN `is_recurring` TINYINT(1) NOT NULL DEFAULT 0"
+                )
+            if "recurrence" not in cols:
+                cursor.execute(
+                    "ALTER TABLE `djangoapp_income` ADD COLUMN `recurrence` VARCHAR(15) NULL"
+                )
+        return True
+
+    if resource == "savings-goals" and (is_missing_tbl or is_missing_col):
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS `djangoapp_savingsgoal` (
+                  `id` INT NOT NULL AUTO_INCREMENT,
+                  `name` VARCHAR(120) NOT NULL,
+                  `target_amount` DECIMAL(12, 2) NOT NULL,
+                  `current_amount` DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                  `target_date` DATE NULL,
+                  `icon` VARCHAR(16) NOT NULL DEFAULT '🎯',
+                  `color` VARCHAR(20) NOT NULL DEFAULT '#22c55e',
+                  `notes` VARCHAR(255) NOT NULL DEFAULT '',
+                  `is_completed` TINYINT(1) NOT NULL DEFAULT 0,
+                  `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                  `user_id` INT NOT NULL,
+                  PRIMARY KEY (`id`),
+                  KEY `djangoapp_savingsgoal_user_id_idx` (`user_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """
+            )
+        return True
+
+    return False
+
+
+def _orm_fallback(method, endpoint, data=None, params=None, _retried=False):
     """
     Fallback to Django's direct ORM connection (TiDB / MySQL) when the external
     Node CRUD microservice is unreachable or returns a server/configuration error.
@@ -225,6 +277,13 @@ def _orm_fallback(method, endpoint, data=None, params=None):
             return {"message": f"{model.__name__} deleted", "deleted": deleted}
 
     except Exception as orm_err:
+        if not _retried:
+            try:
+                clean_res = endpoint.strip("/").split("/")[0]
+                if _heal_missing_phase4_schema_if_needed(clean_res, orm_err):
+                    return _orm_fallback(method, endpoint, data=data, params=params, _retried=True)
+            except Exception as heal_err:
+                print(f"Schema auto-heal failed on {endpoint}: {heal_err}")
         print(f"ORM fallback error on {method} {endpoint}: {orm_err}")
     return None
 

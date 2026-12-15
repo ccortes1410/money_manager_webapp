@@ -23,6 +23,54 @@ function buildCrudRouter(model, { include } = {}) {
     const Op = Sequelize.Op;
     const attrs = model.rawAttributes || {};
 
+    async function tryHealPhase4Schema(err) {
+        const msg = String(err && err.message ? err.message : err);
+        const sq = model.sequelize;
+        if (!sq) return false;
+
+        if (model.name === 'Income' && msg.includes('Unknown column')) {
+            const [cols] = await sq.query('SHOW COLUMNS FROM `djangoapp_income`');
+            const colNames = new Set((cols || []).map((c) => c.Field));
+            if (!colNames.has('is_recurring')) {
+                await sq.query(
+                    'ALTER TABLE `djangoapp_income` ADD COLUMN `is_recurring` TINYINT(1) NOT NULL DEFAULT 0'
+                );
+            }
+            if (!colNames.has('recurrence')) {
+                await sq.query(
+                    'ALTER TABLE `djangoapp_income` ADD COLUMN `recurrence` VARCHAR(15) NULL'
+                );
+            }
+            return true;
+        }
+
+        if (
+            model.name === 'SavingsGoal' &&
+            (msg.includes("doesn't exist") || msg.includes('Unknown column'))
+        ) {
+            await sq.query(`
+                CREATE TABLE IF NOT EXISTS \`djangoapp_savingsgoal\` (
+                  \`id\` INT NOT NULL AUTO_INCREMENT,
+                  \`name\` VARCHAR(120) NOT NULL,
+                  \`target_amount\` DECIMAL(12, 2) NOT NULL,
+                  \`current_amount\` DECIMAL(12, 2) NOT NULL DEFAULT 0.00,
+                  \`target_date\` DATE NULL,
+                  \`icon\` VARCHAR(16) NOT NULL DEFAULT '🎯',
+                  \`color\` VARCHAR(20) NOT NULL DEFAULT '#22c55e',
+                  \`notes\` VARCHAR(255) NOT NULL DEFAULT '',
+                  \`is_completed\` TINYINT(1) NOT NULL DEFAULT 0,
+                  \`created_at\` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                  \`user_id\` INT NOT NULL,
+                  PRIMARY KEY (\`id\`),
+                  KEY \`djangoapp_savingsgoal_user_id_idx\` (\`user_id\`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            `);
+            return true;
+        }
+
+        return false;
+    }
+
     function resolveField(field) {
         if (attrs[field]) return field;
         if (attrs[`${field}_id`]) return `${field}_id`;
@@ -117,7 +165,16 @@ function buildCrudRouter(model, { include } = {}) {
                     where[resolveField(key)] = coerceQueryValue(value);
                 }
             }
-            const rows = await model.findAll({ where, include });
+            let rows;
+            try {
+                rows = await model.findAll({ where, include });
+            } catch (findErr) {
+                if (await tryHealPhase4Schema(findErr)) {
+                    rows = await model.findAll({ where, include });
+                } else {
+                    throw findErr;
+                }
+            }
             res.json(rows.map(serializeRow));
         } catch (err) {
             res.status(500).json({ error: err.message });
@@ -136,7 +193,16 @@ function buildCrudRouter(model, { include } = {}) {
 
     router.post('/', async (req, res) => {
         try {
-            const row = await model.create(normalizeBody(req.body));
+            let row;
+            try {
+                row = await model.create(normalizeBody(req.body));
+            } catch (createErr) {
+                if (await tryHealPhase4Schema(createErr)) {
+                    row = await model.create(normalizeBody(req.body));
+                } else {
+                    throw createErr;
+                }
+            }
             res.status(201).json(serializeRow(row));
         } catch (err) {
             res.status(400).json({ error: err.message });
